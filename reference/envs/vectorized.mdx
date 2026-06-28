@@ -1,0 +1,422 @@
+---
+title: "Vectorized and Batched Environments in TorchRL"
+sidebarTitle: "Vectorized Envs"
+description: "Run many environment instances simultaneously with SerialEnv, ParallelEnv, and async pools. TorchRL vectorized envs batch observations and actions across workers automatically."
+---
+
+TorchRL makes it straightforward to run many environment instances at once. All vectorised environment classes derive from `BatchedEnvBase`, which itself extends `EnvBase`, so they honour the identical `reset` / `step` / `rollout` / `check_env_specs` interface. Observations, actions, rewards, and done flags are stacked along a leading batch dimension and returned as a single `TensorDict`, keeping downstream policy and training code agnostic to whether it is talking to one environment or a thousand.
+
+<Note>
+All classes documented on this page are importable from `torchrl.envs`:
+```python
+from torchrl.envs import SerialEnv, ParallelEnv, EnvCreator
+from torchrl.envs import AsyncEnvPool, ProcessorAsyncEnvPool, ThreadingAsyncEnvPool
+```
+</Note>
+
+---
+
+## The `create_env_fn` Pattern
+
+Every `BatchedEnvBase` subclass accepts a `create_env_fn` argument — a callable (or list of callables) that returns a new `EnvBase` instance each time it is invoked. Workers call this factory to instantiate their private copy of the environment without sharing state.
+
+```python
+import torchrl.envs as envs
+
+# Simplest form: a lambda
+create_env_fn = lambda: envs.GymEnv("Pendulum-v1", device="cpu")
+
+# Or a named function
+def make_env():
+    return envs.GymEnv("CartPole-v1")
+
+# Or different environments per worker
+create_env_fns = [
+    lambda: envs.GymEnv("CartPole-v1"),
+    lambda: envs.GymEnv("Pendulum-v1"),
+]
+```
+
+<Warning>
+Lambda functions cannot be pickled. When using `ParallelEnv` (multiprocess), wrap your factory in `EnvCreator` or define it as a module-level function so it can be sent to worker processes.
+</Warning>
+
+---
+
+## BatchedEnvBase
+
+`BatchedEnvBase` is the abstract parent of `SerialEnv` and `ParallelEnv`. It initialises shared infrastructure — spec negotiation across workers, shared memory or memory-map buffers, and metadata caching — before the workers are started.
+
+### Constructor Parameters
+
+<ParamField name="num_workers" type="int">
+  Number of environment instances to run in parallel.
+</ParamField>
+
+<ParamField name="create_env_fn" type="Callable | list[Callable]">
+  A single factory (reused for every worker) or a list of per-worker factories.
+</ParamField>
+
+<ParamField name="create_env_kwargs" type="dict | list[dict]" default="{}">
+  Keyword arguments forwarded to each factory call.
+</ParamField>
+
+<ParamField name="shared_memory" type="bool" default="True">
+  Store the output `TensorDict` in shared memory so workers can write directly without serialisation. Required for `ParallelEnv`; optional for `SerialEnv`.
+</ParamField>
+
+<ParamField name="device" type="torch.device | str | None" default="None">
+  Move all output tensors to this device after collection.
+</ParamField>
+
+<ParamField name="num_threads" type="int | None" default="None">
+  Thread budget for the main process.
+</ParamField>
+
+<ParamField name="num_sub_threads" type="int" default="1">
+  Thread budget for each worker subprocess.
+</ParamField>
+
+<ParamField name="non_blocking" type="bool" default="False">
+  Use non-blocking device transfers.
+</ParamField>
+
+<ParamField name="use_buffers" type="bool | None" default="None">
+  Pre-allocate circular communication buffers for inter-process data transfer. Can improve throughput at the cost of some memory.
+</ParamField>
+
+<ParamField name="serial_for_single" type="bool" default="False">
+  Automatically fall back to `SerialEnv` behaviour when `num_workers == 1`.
+</ParamField>
+
+---
+
+## SerialEnv
+
+`SerialEnv` creates and steps all environment instances **sequentially within the same process**. It shares the `BatchedEnvBase` interface but incurs no IPC overhead, making it the right choice for lightweight environments, debugging, or when the GIL prevents true parallelism anyway.
+
+```python
+from torchrl.envs import SerialEnv, GymEnv
+
+env = SerialEnv(
+    num_workers=4,
+    create_env_fn=lambda: GymEnv("Pendulum-v1"),
+)
+
+td = env.reset()
+print(td.shape)             # torch.Size([4])
+print(td["observation"].shape)  # torch.Size([4, 3])
+
+td = env.rollout(max_steps=200)
+print(td.shape)             # torch.Size([4, 200])
+```
+
+All four environments step in turn inside a single Python thread. The returned `TensorDict` has a leading dimension of `num_workers`.
+
+### Key Characteristics
+
+- **No serialisation cost** — environments live in the same process.
+- **Easy to debug** — standard Python breakpoints and profilers work.
+- **No shared memory required** — each env writes to its own tensor.
+- **Sequential execution** — one environment completes before the next starts; no speedup on multi-core machines.
+
+---
+
+## ParallelEnv
+
+`ParallelEnv` spawns one **subprocess per worker** and exchanges data via shared memory (`shared_memory=True`) or memory-mapped files (`memmap=True`). The main process sends action `TensorDict`s to all workers simultaneously, waits for results, and stacks them.
+
+```python
+from torchrl.envs import ParallelEnv, GymEnv, check_env_specs
+
+def make_env():
+    return GymEnv("HalfCheetah-v4")
+
+# Always check_env_specs before ParallelEnv!
+check_env_specs(make_env())
+
+env = ParallelEnv(
+    num_workers=8,
+    create_env_fn=make_env,
+    device="cpu",
+)
+
+td = env.reset()
+print(td.shape)             # torch.Size([8])
+
+td = env.rollout(max_steps=500)
+print(td.shape)             # torch.Size([8, 500])
+
+env.close()
+```
+
+<Warning>
+Always call `check_env_specs` on a **single** instance of your environment before wrapping it in `ParallelEnv`. Shared-memory buffers are pre-allocated from the specs; a spec mismatch causes a hard crash inside worker processes that is difficult to diagnose.
+</Warning>
+
+### Start Method
+
+By default, TorchRL selects `"spawn"` on macOS / Windows and `"fork"` on Linux. Override with `mp_start_method`:
+
+```python
+env = ParallelEnv(4, make_env, mp_start_method="spawn")
+```
+
+<ParamField name="mp_start_method" type="str | None" default="None">
+  Multiprocessing start method: `"fork"`, `"spawn"`, or `"forkserver"`. `"fork"` is fastest on Linux but incompatible with CUDA.
+</ParamField>
+
+<ParamField name="shared_memory" type="bool" default="True">
+  Place the output TensorDict in shared memory. Disabling this falls back to pickle-based IPC.
+</ParamField>
+
+<ParamField name="memmap" type="bool" default="False">
+  Use memory-mapped files instead of shared memory. Mutually exclusive with `shared_memory`.
+</ParamField>
+
+<ParamField name="consolidate" type="bool" default="True">
+  Consolidate the stacked TensorDict after each step for more efficient memory layout.
+</ParamField>
+
+<ParamField name="daemon" type="bool" default="False">
+  Run worker processes as daemon processes. Daemon processes are killed automatically when the parent exits.
+</ParamField>
+
+### Worker Timeout
+
+Workers that are idle for more than `BATCHED_PIPE_TIMEOUT` seconds are considered dead and raise. Control this via the environment variable:
+
+```bash
+export BATCHED_PIPE_TIMEOUT=3600   # 1 hour timeout
+```
+
+---
+
+## Configuring Parallel Execution After Construction
+
+Use `configure_parallel` to adjust worker parameters before the environment is started (before the first `reset` / `step`):
+
+```python
+env = ParallelEnv(4, make_env)
+env.configure_parallel(
+    use_buffers=True,
+    num_threads=4,
+    num_sub_threads=2,
+    non_blocking=True,
+)
+td = env.reset()   # workers start here with the new config
+```
+
+---
+
+## EnvCreator
+
+`EnvCreator` wraps an arbitrary callable so it can be safely pickled and sent to worker subprocesses. It is the recommended replacement for lambdas in multiprocessing contexts. When the factory builds a `TransformedEnv` with `VecNorm`, `EnvCreator` also wires up the shared-memory pointers so all workers share the same running statistics.
+
+```python
+from torchrl.envs import EnvCreator, ParallelEnv, GymEnv
+from torchrl.envs.transforms import TransformedEnv, VecNorm
+
+def make_env():
+    return TransformedEnv(
+        GymEnv("HalfCheetah-v4"),
+        VecNorm(in_keys=["observation"]),
+    )
+
+creator = EnvCreator(make_env)
+env = ParallelEnv(4, creator)
+td = env.rollout(max_steps=100)
+```
+
+<ParamField name="create_env_fn" type="Callable[..., EnvBase]">
+  A callable that returns a new environment each time it is invoked.
+</ParamField>
+
+<ParamField name="create_env_kwargs" type="dict | None" default="None">
+  Additional keyword arguments passed to `create_env_fn` at construction time.
+</ParamField>
+
+<ParamField name="share_memory" type="bool" default="True">
+  If `True`, the factory's initial tensordict is placed in shared memory so all workers can access it (needed for shared `VecNorm` statistics).
+</ParamField>
+
+---
+
+## get_env_metadata
+
+`get_env_metadata` constructs an `EnvMetaData` snapshot from a factory function without keeping the environment alive. Useful when you want to inspect specs before committing to launching workers.
+
+```python
+from torchrl.envs import get_env_metadata, GymEnv
+
+meta = get_env_metadata(lambda: GymEnv("CartPole-v1"))
+print(meta.specs)
+print(meta.batch_size)
+```
+
+---
+
+## Async Environment Pools
+
+For use cases that need even finer control over execution scheduling, TorchRL provides three async pool classes:
+
+### `AsyncEnvPool`
+
+Abstract base for asynchronous environment pools. Manages a pool of workers that accept step requests without blocking and deliver results when ready.
+
+### `ProcessorAsyncEnvPool`
+
+An `AsyncEnvPool` backed by a `multiprocessing.Pool`. Each worker runs in its own process.
+
+```python
+from torchrl.envs import ProcessorAsyncEnvPool
+
+pool = ProcessorAsyncEnvPool(
+    num_workers=4,
+    create_env_fn=make_env,
+)
+```
+
+### `ThreadingAsyncEnvPool`
+
+An `AsyncEnvPool` backed by a `ThreadPoolExecutor`. All workers run in the same process using threads. Best suited for I/O-bound or GIL-releasing environments (e.g., environments with native C extensions).
+
+```python
+from torchrl.envs import ThreadingAsyncEnvPool
+
+pool = ThreadingAsyncEnvPool(
+    num_workers=4,
+    create_env_fn=make_env,
+)
+```
+
+---
+
+## TensorDict Structure from Vectorised Envs
+
+When `num_workers=N`, every `TensorDict` returned by `reset` or `step` has a leading batch dimension of `N`. Rollouts add an additional time dimension, producing shape `[N, T]`.
+
+```python
+from torchrl.envs import ParallelEnv, GymEnv
+
+env = ParallelEnv(4, lambda: GymEnv("Pendulum-v1"))
+td = env.rollout(max_steps=50)
+
+# Shapes
+print(td.shape)                        # torch.Size([4, 50])
+print(td["action"].shape)              # torch.Size([4, 50, 1])
+print(td["next", "observation"].shape) # torch.Size([4, 50, 3])
+print(td["next", "reward"].shape)      # torch.Size([4, 50, 1])
+print(td["next", "done"].shape)        # torch.Size([4, 50, 1])
+
+env.close()
+```
+
+The `"time"` dimension name is attached to the last rollout dimension, enabling named-dim operations:
+
+```python
+total_rewards = td["next", "reward"].sum("time")   # torch.Size([4, 1])
+```
+
+---
+
+## Partial Resets
+
+When `break_when_any_done=False` is passed to `rollout`, done environments are reset automatically while others continue stepping. This partial-reset mode is the standard for on-policy data collection with vectorised environments.
+
+```python
+td = env.rollout(
+    max_steps=1000,
+    break_when_any_done=False,   # individual envs reset silently on done
+)
+print(td.shape)   # torch.Size([4, 1000])  — guaranteed length
+```
+
+---
+
+## Code Examples
+
+<Tabs>
+  <Tab title="SerialEnv">
+    ```python
+    from torchrl.envs import SerialEnv, GymEnv
+
+    def make_env():
+        return GymEnv("CartPole-v1")
+
+    env = SerialEnv(4, make_env)
+
+    # Random-policy rollout
+    td = env.rollout(max_steps=200, break_when_any_done=False)
+    print(f"Shape: {td.shape}")               # [4, 200]
+    print(f"Mean reward: {td['next', 'reward'].mean():.4f}")
+
+    env.close()
+    ```
+  </Tab>
+  <Tab title="ParallelEnv">
+    ```python
+    from torchrl.envs import ParallelEnv, GymEnv, EnvCreator, check_env_specs
+    from torchrl.envs.transforms import TransformedEnv, DoubleToFloat, StepCounter, Compose
+
+    def make_env():
+        return TransformedEnv(
+            GymEnv("HalfCheetah-v4"),
+            Compose(DoubleToFloat(), StepCounter(max_steps=1000)),
+        )
+
+    # Validate single env before parallelising
+    check_env_specs(make_env())
+
+    creator = EnvCreator(make_env)
+    env = ParallelEnv(8, creator, mp_start_method="fork")
+
+    td = env.rollout(max_steps=500, break_when_any_done=False)
+    print(f"Shape: {td.shape}")           # [8, 500]
+    print(f"Step counts: {td['step_count'][:, -1].squeeze()}")
+
+    env.close()
+    ```
+  </Tab>
+  <Tab title="Mixed Environments">
+    ```python
+    from torchrl.envs import SerialEnv, GymEnv
+
+    # One factory per worker — heterogeneous envs
+    factories = [
+        lambda: GymEnv("CartPole-v1"),
+        lambda: GymEnv("Pendulum-v1"),
+        lambda: GymEnv("MountainCar-v0"),
+    ]
+
+    env = SerialEnv(
+        num_workers=3,
+        create_env_fn=factories,
+    )
+
+    td = env.rollout(max_steps=50)
+    print(td.shape)   # torch.Size([3, 50])
+
+    env.close()
+    ```
+  </Tab>
+</Tabs>
+
+---
+
+## Tips and Common Pitfalls
+
+<CardGroup cols={2}>
+  <Card title="Always check specs first" icon="shield-check">
+    Run `check_env_specs(make_env())` on a **single** environment before wrapping in `ParallelEnv`. Shared-memory buffer sizes are fixed at construction; a spec mismatch causes obscure worker crashes.
+  </Card>
+  <Card title="Use EnvCreator for lambdas" icon="package">
+    Lambdas cannot be pickled by the default `pickle` module. Wrap them in `EnvCreator` or define the factory at module level so multiprocessing can serialise it.
+  </Card>
+  <Card title="fork vs spawn" icon="code-branch">
+    On Linux, `mp_start_method="fork"` is fastest. On macOS and Windows use `"spawn"`. Never use `"fork"` with CUDA — it corrupts GPU state in child processes.
+  </Card>
+  <Card title="Partial resets for data collection" icon="arrows-rotate">
+    Pass `break_when_any_done=False` to `rollout` so individual done environments auto-reset while others continue, giving you a guaranteed `[N, T]` shaped batch every time.
+  </Card>
+</CardGroup>

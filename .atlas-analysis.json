@@ -1,0 +1,166 @@
+{
+  "projectType": "ai-ml",
+  "projectName": "TorchRL",
+  "projectDescription": "A modular, primitive-first, PyTorch-native library for reinforcement learning that provides composable environments, collectors, replay buffers, policies, and loss modules built around the TensorDict data model.",
+  "theme": "maple",
+  "primaryColor": "#d63718",
+  "lightColor": "#d17360",
+  "darkColor": "#ffffff",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Guides",
+        "groups": [
+          {
+            "group": "Getting Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/tensordict-model",
+              "concepts/environments",
+              "concepts/collectors",
+              "concepts/replay-buffers",
+              "concepts/modules-policies",
+              "concepts/objectives-losses"
+            ]
+          },
+          {
+            "group": "Tutorials",
+            "pages": [
+              "tutorials/first-training-loop",
+              "tutorials/custom-environment",
+              "tutorials/multi-agent-training",
+              "tutorials/recurrent-policies",
+              "tutorials/distributed-training"
+            ]
+          },
+          {
+            "group": "Advanced Topics",
+            "pages": [
+              "advanced/model-based-rl",
+              "advanced/offline-rl",
+              "advanced/llm-post-training",
+              "advanced/performance-optimization"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Environments",
+            "pages": [
+              "reference/envs/overview",
+              "reference/envs/transforms",
+              "reference/envs/third-party-libs",
+              "reference/envs/vectorized"
+            ]
+          },
+          {
+            "group": "Data & Buffers",
+            "pages": [
+              "reference/data/replay-buffers",
+              "reference/data/specs",
+              "reference/data/datasets"
+            ]
+          },
+          {
+            "group": "Collectors",
+            "pages": [
+              "reference/collectors/single",
+              "reference/collectors/distributed"
+            ]
+          },
+          {
+            "group": "Modules",
+            "pages": [
+              "reference/modules/actors-critics",
+              "reference/modules/exploration",
+              "reference/modules/recurrent",
+              "reference/modules/distributions"
+            ]
+          },
+          {
+            "group": "Objectives",
+            "pages": [
+              "reference/objectives/policy-gradient",
+              "reference/objectives/value-based",
+              "reference/objectives/offline-imitation",
+              "reference/objectives/multi-agent",
+              "reference/objectives/value-estimators"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "TensorDict-first data model that propagates named, structured, batched tensors throughout the entire training loop",
+    "Composable environments with wrappers for Gymnasium, DM Control, Brax, MuJoCo, IsaacLab, PettingZoo, VMAS, and many more",
+    "Rich environment transform pipeline (normalization, frame stacking, action scaling, reward shaping, etc.)",
+    "Flexible replay buffers with pluggable storage, samplers, writers, prioritized replay, HER, and offline datasets",
+    "Single-process, async, multiprocess, and distributed collectors for scalable data collection",
+    "Comprehensive objective/loss library: PPO, SAC, DQN, TD3, IQL, CQL, DDPG, REINFORCE, DreamerV3, MAPPO, IPPO, QMIX, BCLoss, ACTLoss, GRPO, and more",
+    "Value estimators: GAE, TD-lambda, V-trace, MultiAgentGAE, and compact/shifted variants",
+    "Recurrent policy support with Triton/scan GRU/LSTM backends and recurrent state lifecycle management",
+    "Multi-agent RL support with VMAS, PettingZoo, SMACv2, OpenSpiel, and dedicated MARL objectives",
+    "LLM post-training stack with GRPO, SFT, vLLM/SGLang/HuggingFace integrations",
+    "SOTA reference implementations: PPO, SAC, TD3, DQN, Dreamer, Decision Transformer, MAPPO, GRPO, and more"
+  ],
+  "publicApiSurface": [
+    "torchrl.envs.EnvBase",
+    "torchrl.envs.TransformedEnv",
+    "torchrl.envs.ParallelEnv",
+    "torchrl.envs.SerialEnv",
+    "torchrl.envs.GymEnv",
+    "torchrl.envs.DMControlEnv",
+    "torchrl.envs.BraxEnv",
+    "torchrl.envs.VmasEnv",
+    "torchrl.envs.PettingZooEnv",
+    "torchrl.collectors.Collector",
+    "torchrl.collectors.MultiSyncCollector",
+    "torchrl.collectors.MultiAsyncCollector",
+    "torchrl.collectors.Evaluator",
+    "torchrl.data.ReplayBuffer",
+    "torchrl.data.TensorDictReplayBuffer",
+    "torchrl.data.TensorDictPrioritizedReplayBuffer",
+    "torchrl.data.HERReplayBuffer",
+    "torchrl.data.LazyMemmapStorage",
+    "torchrl.data.PrioritizedSampler",
+    "torchrl.modules.ProbabilisticActor",
+    "torchrl.modules.ValueOperator",
+    "torchrl.modules.ActorCriticWrapper",
+    "torchrl.modules.LSTMModule",
+    "torchrl.modules.GRUModule",
+    "torchrl.modules.MLP",
+    "torchrl.modules.ConvNet",
+    "torchrl.modules.TanhNormal",
+    "torchrl.modules.NoisyLinear",
+    "torchrl.objectives.ClipPPOLoss",
+    "torchrl.objectives.SACLoss",
+    "torchrl.objectives.DQNLoss",
+    "torchrl.objectives.TD3Loss",
+    "torchrl.objectives.DDPGLoss",
+    "torchrl.objectives.IQLLoss",
+    "torchrl.objectives.CQLLoss",
+    "torchrl.objectives.MAPPOLoss",
+    "torchrl.objectives.IPPOLoss",
+    "torchrl.objectives.ReinforceLoss",
+    "torchrl.objectives.BCLoss",
+    "torchrl.objectives.ACTLoss",
+    "torchrl.objectives.value.GAE",
+    "torchrl.objectives.value.TDLambdaEstimator",
+    "torchrl.objectives.value.VTrace",
+    "torchrl.data.tensor_specs.BoundedTensorSpec",
+    "torchrl.data.tensor_specs.UnboundedContinuousTensorSpec",
+    "torchrl.data.tensor_specs.DiscreteTensorSpec",
+    "torchrl.data.tensor_specs.CompositeSpec"
+  ]
+}

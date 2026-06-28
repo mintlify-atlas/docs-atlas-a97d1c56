@@ -1,0 +1,444 @@
+---
+title: "Third-Party Environment Wrappers in TorchRL"
+sidebarTitle: "Third-Party Libs"
+description: "TorchRL wraps Gymnasium, DM Control, Brax, MuJoCo, IsaacLab, PettingZoo, VMAS, SMACv2, and more. Each wrapper exposes the standard EnvBase interface."
+---
+
+TorchRL ships wrappers for more than a dozen external RL environment libraries. Every wrapper subclasses `EnvBase` and exposes the identical `reset` / `step` / `rollout` / `check_env_specs` interface — the same code that works with `GymEnv` works unchanged with `DMControlEnv`, `BraxEnv`, or `VmasEnv`. All third-party libraries are **optional dependencies**: the wrapper module is imported lazily at construction time and raises a clear `ImportError` if the underlying package is not installed.
+
+<Warning>
+Install only the third-party packages you need. Many of these libraries have platform-specific requirements (CUDA, JAX, IsaacLab GPU drivers). Check each project's installation guide before proceeding.
+</Warning>
+
+---
+
+## GymEnv / GymWrapper
+
+`GymEnv` constructs a Gymnasium (or legacy OpenAI Gym) environment directly from its registered ID. `GymWrapper` accepts a pre-existing gym `Env` object. Both expose a fully TorchRL-compatible interface including spec translation, device casting, `from_pixels` support, and `info` dict integration.
+
+```bash
+pip install gymnasium
+# or: pip install gym
+```
+
+```python
+from torchrl.envs import GymEnv, check_env_specs
+
+env = GymEnv(
+    "HalfCheetah-v4",
+    device="cpu",
+    frame_skip=4,
+    from_pixels=False,
+)
+check_env_specs(env)
+
+td = env.rollout(max_steps=200)
+print(td["next", "reward"].mean())
+```
+
+<ParamField name="env_name" type="str">
+  The environment ID registered in `gym.registry` (e.g. `"CartPole-v1"`, `"ALE/Pong-v5"`).
+</ParamField>
+
+<ParamField name="from_pixels" type="bool" default="False">
+  Return pixel observations under the `"pixels"` key in addition to (or instead of) state observations.
+</ParamField>
+
+<ParamField name="pixels_only" type="bool" default="False">
+  When `from_pixels=True`, strip state observations and return pixels only.
+</ParamField>
+
+<ParamField name="frame_skip" type="int" default="1">
+  Repeat each action for this many steps; accumulate rewards and return the last observation.
+</ParamField>
+
+<ParamField name="categorical_action_encoding" type="bool" default="False">
+  Use `Categorical` spec for discrete action spaces instead of one-hot `OneHot`.
+</ParamField>
+
+<ParamField name="num_envs" type="int | None" default="None">
+  Create a `gym.vector.AsyncVectorEnv` with this many parallel gym instances inside a single `GymEnv`.
+</ParamField>
+
+<ParamField name="device" type="torch.device | str" default="cpu">
+  Device for output tensors.
+</ParamField>
+
+<Tip>
+For gymnasium ≥ 1.0, TorchRL currently requires gymnasium &lt; 1.0 due to breaking API changes. See the [compatibility discussion](https://github.com/pytorch/rl/discussions/2483) for updates.
+</Tip>
+
+---
+
+## DMControlEnv / DMControlWrapper
+
+`DMControlEnv` wraps any task from [DeepMind Control Suite](https://github.com/deepmind/dm_control). State and pixel observations, continuous and discrete action specs, and multi-environment parallelism are all supported out of the box.
+
+```bash
+pip install dm_control
+```
+
+```python
+from torchrl.envs import DMControlEnv
+
+env = DMControlEnv(
+    env_name="cheetah",
+    task_name="run",
+    from_pixels=True,
+    frame_skip=4,
+    device="cpu",
+)
+
+td = env.rand_step()
+print(td["next", "pixels"].shape)   # torch.Size([240, 320, 3])
+print(td["next", "reward"].shape)   # torch.Size([1])
+```
+
+<ParamField name="env_name" type="str">
+  DM Control domain name (e.g. `"cheetah"`, `"humanoid"`, `"walker"`).
+</ParamField>
+
+<ParamField name="task_name" type="str">
+  Task within the domain (e.g. `"run"`, `"stand"`, `"walk"`).
+</ParamField>
+
+<ParamField name="from_pixels" type="bool" default="False">
+  Render and return pixel observations.
+</ParamField>
+
+<ParamField name="pixels_only" type="bool" default="True">
+  When `from_pixels=True`, return pixels only.
+</ParamField>
+
+<ParamField name="num_workers" type="int" default="1">
+  When greater than 1, returns a lazy `ParallelEnv` with this many workers.
+</ParamField>
+
+```python
+# View all available domain/task pairs
+from torchrl.envs import DMControlEnv
+print(DMControlEnv.available_envs)
+```
+
+---
+
+## BraxEnv / BraxWrapper
+
+`BraxEnv` wraps [Google Brax](https://github.com/google/brax), a JAX-based differentiable physics engine. Brax uses JAX `vmap` for hardware-accelerated batched simulation; TorchRL converts JAX arrays to PyTorch tensors, preserving gradient flow.
+
+```bash
+pip install brax
+```
+
+```python
+import torch
+from torchrl.envs import BraxEnv
+
+device = "cuda" if torch.cuda.is_available() else "cpu"
+env = BraxEnv(
+    "ant",
+    batch_size=[256],   # 256 Brax environments via JAX vmap
+    device=device,
+)
+env.set_seed(42)
+td = env.rollout(max_steps=100)
+print(td.shape)   # torch.Size([256, 100])
+```
+
+<ParamField name="env_name" type="str">
+  Brax environment name (e.g. `"ant"`, `"halfcheetah"`, `"hopper"`, `"humanoid"`).
+</ParamField>
+
+<ParamField name="batch_size" type="torch.Size" default="torch.Size([])">
+  Number of environments to run in parallel via JAX `vmap`.
+</ParamField>
+
+<ParamField name="num_workers" type="int | None" default="None">
+  When greater than 1, returns a `ParallelEnv` of `BraxEnv` instances (orthogonal to `batch_size`).
+</ParamField>
+
+<ParamField name="cache_clear_frequency" type="int" default="False">
+  Clear JAX's internal cache every N steps to prevent memory leaks when using `requires_grad=True`.
+</ParamField>
+
+<Note>
+`batch_size` and `num_workers` are orthogonal scaling axes. `BraxEnv("ant", batch_size=[128], num_workers=4)` creates 4 processes, each running 128 Brax environments, for 512 total.
+</Note>
+
+---
+
+## IsaacGymEnv / IsaacLabWrapper
+
+TorchRL provides wrappers for both the legacy **IsaacGym** Preview (deprecated) and the actively maintained **IsaacLab** framework. IsaacLab envs run directly on GPU via NVIDIA Isaac Sim.
+
+```bash
+# IsaacLab: follow https://isaac-sim.github.io/IsaacLab/installation
+```
+
+<Tabs>
+  <Tab title="IsaacGym (legacy)">
+    ```python
+    from torchrl.envs import IsaacGymEnv
+
+    env = IsaacGymEnv(task="Ant", num_envs=2048, device="cuda:0")
+    td = env.rollout(max_steps=100)
+    print(td.shape)   # torch.Size([2048, 100])
+    ```
+  </Tab>
+  <Tab title="IsaacLab">
+    ```python
+    import isaaclab_tasks  # registers tasks
+    from torchrl.envs import IsaacLabWrapper
+    from isaaclab.envs import ManagerBasedRLEnv
+
+    isaac_env = ManagerBasedRLEnv(cfg=my_cfg)
+    env = IsaacLabWrapper(isaac_env, device="cuda:0")
+    td = env.rollout(max_steps=50)
+    ```
+  </Tab>
+</Tabs>
+
+---
+
+## VmasEnv / VmasWrapper
+
+[VMAS](https://github.com/proroklab/VectorizedMultiAgentSimulator) (Vectorised Multi-Agent Simulator) provides differentiable multi-agent scenarios running in vectorised PyTorch. TorchRL's wrapper exposes each agent's observations and actions as nested TensorDict entries under each agent name.
+
+```bash
+pip install vmas
+```
+
+```python
+from torchrl.envs import VmasEnv
+
+env = VmasEnv(
+    scenario="navigation",
+    num_envs=32,
+    n_agents=4,
+    device="cpu",
+)
+td = env.reset()
+print(td.keys())
+# dict_keys(['agent_0', 'agent_1', 'agent_2', 'agent_3', 'done', ...])
+
+td = env.rollout(max_steps=50)
+print(td.shape)   # torch.Size([32, 50])
+```
+
+<ParamField name="scenario" type="str | Scenario">
+  Name of a built-in VMAS scenario or a custom `Scenario` instance.
+</ParamField>
+
+<ParamField name="num_envs" type="int">
+  Number of parallel environments to vectorise.
+</ParamField>
+
+<ParamField name="n_agents" type="int" default="2">
+  Number of agents in each environment.
+</ParamField>
+
+---
+
+## PettingZooEnv / PettingZooWrapper
+
+[PettingZoo](https://pettingzoo.farama.org/) covers a wide range of multi-agent environments. TorchRL's wrapper handles both AEC (alternating) and parallel APIs, mapping each agent to a nested TensorDict key according to a `MarlGroupMapType`.
+
+```bash
+pip install pettingzoo
+```
+
+```python
+from torchrl.envs import PettingZooEnv
+
+env = PettingZooEnv(
+    task="simple_spread_v3",
+    parallel=True,
+    device="cpu",
+)
+td = env.reset()
+td = env.rollout(max_steps=25)
+```
+
+<ParamField name="task" type="str">
+  PettingZoo task name (e.g. `"simple_spread_v3"`, `"pistonball_v6"`).
+</ParamField>
+
+<ParamField name="parallel" type="bool" default="False">
+  Use the PettingZoo parallel (simultaneous-action) API. When `False`, the AEC turn-taking API is used.
+</ParamField>
+
+---
+
+## JumanjiEnv / JumanjiWrapper
+
+[Jumanji](https://github.com/instadeepai/jumanji) provides JAX-based combinatorial and scheduling environments. TorchRL wraps the JAX outputs into PyTorch tensors via a jax-to-torch bridge.
+
+```bash
+pip install jumanji
+```
+
+```python
+from torchrl.envs import JumanjiEnv
+
+env = JumanjiEnv("TSP50-v1", batch_size=[64], device="cpu")
+td = env.reset()
+td = env.rollout(max_steps=50)
+print(td.shape)   # torch.Size([64, 50])
+```
+
+---
+
+## OpenSpielEnv / OpenSpielWrapper
+
+[OpenSpiel](https://github.com/google-deepmind/open_spiel) covers a large catalogue of board and card games for game-theoretic RL research. Each player maps to a nested TensorDict agent group.
+
+```bash
+pip install open_spiel
+```
+
+```python
+from torchrl.envs import OpenSpielEnv
+
+env = OpenSpielEnv("connect_four", device="cpu")
+td = env.reset()
+td = env.rollout(max_steps=42)
+```
+
+<ParamField name="game" type="str">
+  OpenSpiel game string (e.g. `"connect_four"`, `"chess"`, `"go"`, `"poker"`).
+</ParamField>
+
+---
+
+## SMACv2Env / SMACv2Wrapper
+
+[SMACv2](https://github.com/oxwhirl/smacv2) (StarCraft Multi-Agent Challenge v2) is a standard cooperative multi-agent benchmark running on top of StarCraft II. Requires StarCraft II and the SMAC bridge library.
+
+```bash
+pip install smacv2
+# Also install StarCraft II + SMAC maps
+```
+
+```python
+from torchrl.envs import SMACv2Env
+
+env = SMACv2Env(
+    map_name="10gen_terran",
+    device="cpu",
+)
+td = env.reset()
+td = env.rollout(max_steps=150)
+```
+
+<ParamField name="map_name" type="str">
+  Name of the StarCraft map (e.g. `"10gen_terran"`, `"10gen_zerg"`).
+</ParamField>
+
+---
+
+## SafetyGymnasiumEnv / SafetyGymnasiumWrapper
+
+[Safety-Gymnasium](https://github.com/PKU-Alignment/safety-gymnasium) extends Gymnasium with cost signals for safe-RL research. The TorchRL wrapper surfaces `cost` alongside `reward` in the output TensorDict.
+
+```bash
+pip install safety-gymnasium
+```
+
+```python
+from torchrl.envs.libs.safety_gymnasium import SafetyGymnasiumEnv
+
+env = SafetyGymnasiumEnv("SafetyPointGoal1-v0", device="cpu")
+td = env.rollout(max_steps=100)
+print(td["next", "reward"])
+print(td["next", "cost"])   # safety cost signal
+```
+
+---
+
+## MultiThreadedEnv / MultiThreadedEnvWrapper (EnvPool)
+
+`MultiThreadedEnv` wraps [EnvPool](https://github.com/sail-sg/envpool), a C++-backed multi-threaded environment that achieves extremely high throughput for Atari and MuJoCo environments.
+
+```bash
+pip install envpool
+```
+
+```python
+from torchrl.envs import MultiThreadedEnv
+
+env = MultiThreadedEnv(
+    num_workers=32,
+    env_name="Pong-v5",
+    device="cpu",
+)
+td = env.rollout(max_steps=10)
+print(td.shape)   # torch.Size([32, 10])
+```
+
+<ParamField name="num_workers" type="int">
+  Number of parallel environment threads.
+</ParamField>
+
+<ParamField name="env_name" type="str">
+  EnvPool-supported environment name.
+</ParamField>
+
+---
+
+## MeltingpotEnv / MeltingpotWrapper
+
+[Melting Pot](https://github.com/google-deepmind/meltingpot) tests social learning and cooperation in multi-agent scenarios. TorchRL maps each player to a nested TensorDict entry.
+
+```bash
+pip install dm-meltingpot
+```
+
+```python
+from torchrl.envs import MeltingpotEnv
+
+env = MeltingpotEnv("commons_harvest__open", device="cpu")
+td = env.reset()
+td = env.rollout(max_steps=20)
+```
+
+---
+
+## GenesisEnv / GenesisWrapper
+
+[Genesis](https://github.com/Genesis-Embodied-AI/Genesis) is a GPU-accelerated physics simulation platform for robotics and embodied AI. The TorchRL wrapper exposes Genesis environments via the standard EnvBase interface with JAX-to-Torch tensor conversion.
+
+```bash
+pip install genesis-world
+```
+
+```python
+from torchrl.envs import GenesisEnv
+
+env = GenesisEnv("FrankaPush-v0", device="cuda:0")
+td = env.rollout(max_steps=50)
+```
+
+---
+
+## Summary Table
+
+| Class | Library | Install | Multi-Agent | GPU-native |
+|---|---|---|---|---|
+| `GymEnv` | Gymnasium / OpenAI Gym | `pip install gymnasium` | ❌ | ❌ |
+| `DMControlEnv` | DM Control | `pip install dm_control` | ❌ | ❌ |
+| `BraxEnv` | Brax (JAX) | `pip install brax` | ❌ | ✅ (via JAX) |
+| `IsaacGymEnv` | IsaacGym (legacy) | see NVIDIA docs | ❌ | ✅ |
+| `IsaacLabWrapper` | IsaacLab | see NVIDIA docs | ❌ | ✅ |
+| `VmasEnv` | VMAS | `pip install vmas` | ✅ | ✅ |
+| `PettingZooEnv` | PettingZoo | `pip install pettingzoo` | ✅ | ❌ |
+| `JumanjiEnv` | Jumanji (JAX) | `pip install jumanji` | ❌ | ✅ (via JAX) |
+| `OpenSpielEnv` | OpenSpiel | `pip install open_spiel` | ✅ | ❌ |
+| `SMACv2Env` | SMACv2 | `pip install smacv2` | ✅ | ❌ |
+| `SafetyGymnasiumEnv` | Safety-Gymnasium | `pip install safety-gymnasium` | ❌ | ❌ |
+| `MultiThreadedEnv` | EnvPool | `pip install envpool` | ❌ | ❌ |
+| `MeltingpotEnv` | Melting Pot | `pip install dm-meltingpot` | ✅ | ❌ |
+| `GenesisEnv` | Genesis | `pip install genesis-world` | ❌ | ✅ |
+
+<Tip>
+Use `from torchrl.envs import get_available_libraries` to programmatically query which optional dependencies are installed in the current environment.
+</Tip>

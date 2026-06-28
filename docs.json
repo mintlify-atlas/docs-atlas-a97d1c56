@@ -1,72 +1,121 @@
 {
   "$schema": "https://mintlify.com/docs.json",
-  "theme": "mint",
-  "name": "Mintlify Starter Kit",
+  "name": "TorchRL",
+  "theme": "maple",
   "colors": {
-    "primary": "#16A34A",
-    "light": "#07C983",
-    "dark": "#15803D"
+    "primary": "#d63718",
+    "light": "#d17360",
+    "dark": "#ffffff"
   },
-  "favicon": "/favicon.svg",
-  "navigation": {
-    "pages": [
-      {
-        "group": "Getting Started",
-        "pages": [
-          "index",
-          "quickstart"
-        ]
-      }
-    ],
-    "global": {
-      "anchors": [
-        {
-          "anchor": "Documentation",
-          "href": "https://mintlify.com/docs",
-          "icon": "book-open-cover"
-        },
-        {
-          "anchor": "Blog",
-          "href": "https://mintlify.com/blog",
-          "icon": "newspaper"
-        }
-      ]
-    }
-  },
+  "favicon": "https://media.brand.dev/6d4774ce-91da-4504-8947-0784a4d7ff5f.jpg",
   "logo": {
-    "light": "/logo/light.svg",
-    "dark": "/logo/dark.svg"
+    "light": "https://media.brand.dev/cc3d4ccd-1562-4ec6-bff8-d9810c3f36a2.svg",
+    "dark": "https://media.brand.dev/cc3d4ccd-1562-4ec6-bff8-d9810c3f36a2.svg"
   },
   "navbar": {
-    "links": [
-      {
-        "label": "Support",
-        "href": "mailto:hi@mintlify.com"
-      }
-    ],
     "primary": {
-      "type": "button",
-      "label": "Dashboard",
-      "href": "https://app.mintlify.com"
+      "type": "github",
+      "href": "https://github.com/pytorch/rl"
     }
-  },
-  "contextual": {
-    "options": [
-      "copy",
-      "view",
-      "chatgpt",
-      "claude",
-      "perplexity",
-      "mcp",
-      "cursor",
-      "vscode"
-    ]
   },
   "footer": {
     "socials": {
-      "x": "https://x.com/mintlify",
-      "github": "https://github.com/mintlify",
-      "linkedin": "https://linkedin.com/company/mintlify"
+      "github": "https://github.com/pytorch/rl"
     }
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Guides",
+        "groups": [
+          {
+            "group": "Getting Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/tensordict-model",
+              "concepts/environments",
+              "concepts/collectors",
+              "concepts/replay-buffers",
+              "concepts/modules-policies",
+              "concepts/objectives-losses"
+            ]
+          },
+          {
+            "group": "Tutorials",
+            "pages": [
+              "tutorials/first-training-loop",
+              "tutorials/custom-environment",
+              "tutorials/multi-agent-training",
+              "tutorials/recurrent-policies",
+              "tutorials/distributed-training"
+            ]
+          },
+          {
+            "group": "Advanced Topics",
+            "pages": [
+              "advanced/model-based-rl",
+              "advanced/offline-rl",
+              "advanced/llm-post-training",
+              "advanced/performance-optimization"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Environments",
+            "pages": [
+              "reference/envs/overview",
+              "reference/envs/transforms",
+              "reference/envs/third-party-libs",
+              "reference/envs/vectorized"
+            ]
+          },
+          {
+            "group": "Data & Buffers",
+            "pages": [
+              "reference/data/replay-buffers",
+              "reference/data/specs",
+              "reference/data/datasets"
+            ]
+          },
+          {
+            "group": "Collectors",
+            "pages": [
+              "reference/collectors/single",
+              "reference/collectors/distributed"
+            ]
+          },
+          {
+            "group": "Modules",
+            "pages": [
+              "reference/modules/actors-critics",
+              "reference/modules/exploration",
+              "reference/modules/recurrent",
+              "reference/modules/distributions"
+            ]
+          },
+          {
+            "group": "Objectives",
+            "pages": [
+              "reference/objectives/policy-gradient",
+              "reference/objectives/value-based",
+              "reference/objectives/offline-imitation",
+              "reference/objectives/multi-agent",
+              "reference/objectives/value-estimators"
+            ]
+          }
+        ]
+      }
+    ]
   }
 }

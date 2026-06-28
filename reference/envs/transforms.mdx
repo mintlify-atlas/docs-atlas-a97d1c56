@@ -1,0 +1,628 @@
+---
+title: "Environment Transforms Reference for TorchRL"
+sidebarTitle: "Transforms"
+description: "TorchRL transforms are composable modules that modify observations, actions, and rewards. Reference for all built-in transforms including normalization, scaling, and stacking."
+---
+
+TorchRL transforms are `torch.nn.Module` subclasses that intercept, modify, or augment the `TensorDict` flowing through an environment's `reset` and `step` calls. Because each transform declares its own `in_keys` / `out_keys` and optional `in_keys_inv` / `out_keys_inv`, they compose cleanly and are replayable inside replay buffers without any additional bookkeeping. Wrap any `EnvBase` instance with `TransformedEnv` to attach a transform or a `Compose` pipeline, and the resulting object is itself a fully compliant `EnvBase` that can be further wrapped, vectorised, or compiled.
+
+<Note>
+All transforms and `TransformedEnv` are importable from `torchrl.envs`:
+```python
+from torchrl.envs import TransformedEnv, Compose, ObservationNorm, RewardScaling
+```
+</Note>
+
+---
+
+## Transform Base Class
+
+### `Transform`
+
+`Transform` is the abstract base for every built-in and custom transform. It extends `nn.Module` and exposes four key hooks:
+
+| Method | Called during | Purpose |
+|---|---|---|
+| `_call(tensordict)` | `step` output | Modify observations / rewards in the forward pass. |
+| `_inv_call(tensordict)` | `step` input | Modify actions in the inverse pass (e.g., `ActionScaling`). |
+| `_reset(tensordict, reset_td)` | `reset` | Apply the transform to reset output. |
+| `_apply_transform(tensor)` | per tensor | Convenience hook when the same operation applies to each key individually. |
+
+```python
+from torchrl.envs import Transform
+import torch
+
+class AddConstant(Transform):
+    def __init__(self, constant: float, in_keys, out_keys=None):
+        super().__init__(in_keys=in_keys, out_keys=out_keys or in_keys)
+        self.constant = constant
+
+    def _apply_transform(self, obs: torch.Tensor) -> torch.Tensor:
+        return obs + self.constant
+```
+
+<ParamField name="in_keys" type="list[NestedKey] | None" default="None">
+  TensorDict keys the transform reads from. Defaults to class-level `in_keys`.
+</ParamField>
+
+<ParamField name="out_keys" type="list[NestedKey] | None" default="None">
+  TensorDict keys the transform writes to. Defaults to `in_keys` (in-place).
+</ParamField>
+
+<ParamField name="in_keys_inv" type="list[NestedKey] | None" default="None">
+  Keys read during the inverse (action) pass.
+</ParamField>
+
+<ParamField name="out_keys_inv" type="list[NestedKey] | None" default="None">
+  Keys written during the inverse (action) pass.
+</ParamField>
+
+---
+
+## TransformedEnv
+
+`TransformedEnv` is the primary wrapper that attaches one or more transforms to a base environment. It is itself an `EnvBase`, so it can be nested, vectorised, and compiled.
+
+```python
+from torchrl.envs import GymEnv, TransformedEnv
+from torchrl.envs.transforms import ObservationNorm, RewardScaling, Compose
+
+env = TransformedEnv(
+    GymEnv("HalfCheetah-v4"),
+    Compose(
+        ObservationNorm(in_keys=["observation"], loc=0.0, scale=1.0),
+        RewardScaling(loc=0.0, scale=0.1),
+    ),
+)
+env.check_env_specs()
+td = env.rollout(200)
+```
+
+<ParamField name="base_env" type="EnvBase">
+  The environment to wrap.
+</ParamField>
+
+<ParamField name="transform" type="Transform | Callable | None" default="None">
+  A single transform, a `Compose`, or any callable `TensorDict → TensorDict`. If `None`, an empty `Compose` in eval mode is used.
+</ParamField>
+
+<ParamField name="cache_specs" type="bool" default="True">
+  Cache transformed specs after the first computation. Set `False` if transforms change their spec during training.
+</ParamField>
+
+<ParamField name="auto_unwrap" type="bool" default="True">
+  When wrapping a `TransformedEnv` in another `TransformedEnv`, flatten the inner transforms into the outer instance automatically.
+</ParamField>
+
+---
+
+## Compose
+
+`Compose` chains multiple transforms into one and exposes the combined `in_keys` / `out_keys`. Passes data sequentially through each child transform.
+
+```python
+from torchrl.envs.transforms import Compose, DoubleToFloat, StepCounter
+
+t = Compose(DoubleToFloat(), StepCounter())
+env = TransformedEnv(base_env, t)
+```
+
+---
+
+## Observation Transforms
+
+### `ObservationNorm`
+
+Normalises observations with a configurable `loc` (mean) and `scale` (standard deviation). Supports in-place statistics collection via `init_stats`.
+
+```python
+from torchrl.envs.transforms import ObservationNorm
+
+t = ObservationNorm(in_keys=["observation"], loc=0.0, scale=1.0)
+```
+
+<ParamField name="in_keys" type="list[NestedKey]">
+  Observation keys to normalise.
+</ParamField>
+
+<ParamField name="loc" type="float | Tensor" default="0.0">
+  Subtracted from each observation before dividing by `scale`.
+</ParamField>
+
+<ParamField name="scale" type="float | Tensor" default="1.0">
+  Divisor applied after subtracting `loc`.
+</ParamField>
+
+<ParamField name="standard_normal" type="bool" default="False">
+  When `True`, applies `(obs - loc) / scale`; when `False`, applies `obs * scale + loc`.
+</ParamField>
+
+---
+
+### `ToTensorImage`
+
+Converts a `uint8` image tensor in HWC format (height × width × channels) to a `float32` CHW tensor in the range `[0, 1]`. Requires `torchvision`.
+
+```python
+from torchrl.envs.transforms import ToTensorImage
+t = ToTensorImage(in_keys=["pixels"])
+```
+
+---
+
+### `GrayScale`
+
+Converts an RGB image (C × H × W) to grayscale by a weighted channel average. Requires `torchvision`.
+
+```python
+from torchrl.envs.transforms import GrayScale
+t = GrayScale(in_keys=["pixels"])
+```
+
+---
+
+### `Resize`
+
+Resizes pixel observations to a target spatial resolution. Requires `torchvision`.
+
+<ParamField name="w" type="int">Target width.</ParamField>
+<ParamField name="h" type="int">Target height.</ParamField>
+
+```python
+from torchrl.envs.transforms import Resize
+t = Resize(84, 84, in_keys=["pixels"])
+```
+
+---
+
+### `CenterCrop`
+
+Centre-crops pixel observations to a fixed spatial size. Requires `torchvision`.
+
+```python
+from torchrl.envs.transforms import CenterCrop
+t = CenterCrop(84, in_keys=["pixels"])
+```
+
+---
+
+### `UnsqueezeTransform`
+
+Inserts a new dimension at position `unsqueeze_dim` in the selected tensors.
+
+```python
+from torchrl.envs.transforms import UnsqueezeTransform
+t = UnsqueezeTransform(unsqueeze_dim=-1, in_keys=["observation"])
+```
+
+---
+
+### `SqueezeTransform`
+
+Removes a size-1 dimension at position `squeeze_dim`.
+
+```python
+from torchrl.envs.transforms import SqueezeTransform
+t = SqueezeTransform(squeeze_dim=-1, in_keys=["observation"])
+```
+
+---
+
+### `FlattenObservation`
+
+Flattens a range of contiguous dimensions in an observation tensor into one.
+
+<ParamField name="first_dim" type="int">First dimension to flatten (relative to the tensor, after batch dims).</ParamField>
+<ParamField name="last_dim" type="int">Last dimension to flatten (inclusive).</ParamField>
+
+```python
+from torchrl.envs.transforms import FlattenObservation
+t = FlattenObservation(first_dim=-3, last_dim=-1, in_keys=["pixels"])
+```
+
+---
+
+### `CatFrames`
+
+Stacks the last `N` observations along a specified dimension to produce a frame-stacked observation. Essential for Atari-style pixel environments.
+
+<ParamField name="N" type="int">Number of frames to stack.</ParamField>
+<ParamField name="dim" type="int">Dimension along which to concatenate.</ParamField>
+<ParamField name="in_keys" type="list[NestedKey]">Keys to frame-stack.</ParamField>
+
+```python
+from torchrl.envs.transforms import CatFrames, ToTensorImage, GrayScale, Resize, Compose
+
+t = Compose(
+    ToTensorImage(in_keys=["pixels"]),
+    GrayScale(in_keys=["pixels"]),
+    Resize(84, 84, in_keys=["pixels"]),
+    CatFrames(N=4, dim=-3, in_keys=["pixels"]),
+)
+```
+
+---
+
+### `FrameSkipTransform`
+
+Repeats each action for `frame_skip` consecutive steps and returns the observation from the last step and the accumulated reward.
+
+```python
+from torchrl.envs.transforms import FrameSkipTransform
+t = FrameSkipTransform(frame_skip=4)
+```
+
+---
+
+### `PermuteTransform`
+
+Permutes tensor dimensions. Useful to convert between channel layouts.
+
+```python
+from torchrl.envs.transforms import PermuteTransform
+# HWC → CHW
+t = PermuteTransform(dims=[2, 0, 1], in_keys=["pixels"])
+```
+
+---
+
+### `NextObservationDelta`
+
+Computes the element-wise difference between the next observation and the current observation, storing the delta under a configurable output key.
+
+```python
+from torchrl.envs.transforms import NextObservationDelta
+t = NextObservationDelta(in_keys=["observation"])
+```
+
+---
+
+## Reward Transforms
+
+### `RewardScaling`
+
+Applies a linear transformation `reward ← reward * scale + loc` to the reward tensor.
+
+```python
+from torchrl.envs.transforms import RewardScaling
+t = RewardScaling(loc=0.0, scale=0.01)
+```
+
+<ParamField name="loc" type="float | Tensor" default="0.0">Shift added to the reward.</ParamField>
+<ParamField name="scale" type="float | Tensor" default="1.0">Multiplier for the reward.</ParamField>
+<ParamField name="in_keys" type="list[NestedKey] | None" default="None">Keys to scale. Defaults to all reward keys.</ParamField>
+
+---
+
+### `RewardClipping`
+
+Clips rewards element-wise between `clamp_min` and `clamp_max`.
+
+```python
+from torchrl.envs.transforms import RewardClipping
+t = RewardClipping(clamp_min=-1.0, clamp_max=1.0)
+```
+
+---
+
+### `RewardSum`
+
+Accumulates the episode return in a running `episode_reward` key, resetting on done.
+
+```python
+from torchrl.envs.transforms import RewardSum
+t = RewardSum()
+# Adds "episode_reward" to the output TensorDict
+```
+
+---
+
+### `BinarizeReward`
+
+Maps reward to +1 (positive) or 0 (non-positive).
+
+---
+
+### `Reward2GoTransform`
+
+Computes the discounted reward-to-go for each step in a stored trajectory. Primarily used on replay-buffer data rather than live environment data.
+
+---
+
+## Action Transforms
+
+### `ActionScaling`
+
+Rescales actions from the policy's output range to the environment's `action_spec` domain. The inverse pass (applied before `env.step`) undoes the scaling.
+
+```python
+from torchrl.envs.transforms import ActionScaling
+t = ActionScaling(in_keys=["action"], loc=0.0, scale=2.0)
+```
+
+<ParamField name="loc" type="float | Tensor" default="0.0">Centre of the target action range.</ParamField>
+<ParamField name="scale" type="float | Tensor" default="1.0">Half-width of the target action range.</ParamField>
+
+---
+
+### `FlattenAction`
+
+Flattens a multi-dimensional action tensor into a 1-D vector. Useful when a policy outputs a flat action that must be reshaped for the environment.
+
+```python
+from torchrl.envs.transforms import FlattenAction
+t = FlattenAction(first_dim=0, last_dim=-1)
+```
+
+---
+
+### `ActionDiscretizer`
+
+Discretises a continuous action space into a fixed grid of `num_intervals` bins per action dimension, converting a `Bounded` action spec into a `Categorical` one.
+
+---
+
+### `ActionMask`
+
+Filters the set of valid discrete actions using an action mask key present in the observation. Commonly used in environments with variable action legality.
+
+---
+
+## Utility Transforms
+
+### `StepCounter`
+
+Appends a `"step_count"` integer tensor to the output TensorDict and, optionally, a `"truncated"` flag when `max_steps` is reached.
+
+```python
+from torchrl.envs.transforms import StepCounter
+t = StepCounter(max_steps=1000)
+```
+
+<ParamField name="max_steps" type="int | None" default="None">
+  When provided, sets `truncated=True` and `done=True` once this many steps have been taken.
+</ParamField>
+
+---
+
+### `DTypeCastTransform`
+
+Casts specified tensor keys from one dtype to another.
+
+```python
+from torchrl.envs.transforms import DTypeCastTransform
+import torch
+t = DTypeCastTransform(dtype_in=torch.float64, dtype_out=torch.float32)
+```
+
+---
+
+### `DoubleToFloat`
+
+Convenience wrapper around `DTypeCastTransform` that converts all `float64` tensors to `float32`.
+
+```python
+from torchrl.envs.transforms import DoubleToFloat
+t = DoubleToFloat()
+```
+
+---
+
+### `DeviceCastTransform`
+
+Moves tensors matching the selected keys to a specified device.
+
+```python
+from torchrl.envs.transforms import DeviceCastTransform
+t = DeviceCastTransform(device="cuda:0")
+```
+
+---
+
+### `VecNorm`
+
+Running normalisation of observations and/or rewards using a shared exponential moving average of mean and variance. When used with `EnvCreator` and `ParallelEnv`, all worker processes share the same running statistics.
+
+```python
+from torchrl.envs.transforms import VecNorm
+t = VecNorm(in_keys=["observation"], decay=0.9999)
+```
+
+<ParamField name="in_keys" type="list[NestedKey] | None" default="None">
+  Keys to normalise. Defaults to all observation keys.
+</ParamField>
+
+<ParamField name="decay" type="float" default="0.9999">
+  Exponential decay coefficient for the running statistics.
+</ParamField>
+
+---
+
+### `ExcludeTransform`
+
+Removes specified keys from the TensorDict. Useful to strip large pixel tensors after they have been processed.
+
+```python
+from torchrl.envs.transforms import ExcludeTransform
+t = ExcludeTransform("pixels")
+```
+
+---
+
+### `InitTracker`
+
+Adds an `"is_init"` boolean flag to every step's TensorDict, set to `True` on the first step after a reset. Required by some recurrent policies to detect episode boundaries.
+
+---
+
+### `TensorDictPrimer`
+
+Pre-populates the reset TensorDict with zero-filled entries for keys that are absent at reset but expected at step time (e.g., hidden states, info-dict keys).
+
+```python
+from torchrl.envs.transforms import TensorDictPrimer
+from torchrl.data import Unbounded
+
+t = TensorDictPrimer({"hidden": Unbounded(shape=(256,))})
+```
+
+---
+
+### `RenameTransform`
+
+Renames one or more keys in the TensorDict, both in the forward and inverse passes.
+
+```python
+from torchrl.envs.transforms import RenameTransform
+t = RenameTransform(in_keys=["obs"], out_keys=["observation"])
+```
+
+---
+
+### `SelectTransform`
+
+Keeps only the specified keys in the output TensorDict, discarding everything else.
+
+---
+
+### `TerminateTransform`
+
+Injects a custom termination condition — any callable over the TensorDict — as an additional `terminated` flag. Useful for combining open-loop playback with early stopping.
+
+---
+
+### `ExpandAs`
+
+Expands a source tensor to match the shape of a reference tensor. Handy for broadcasting scalar rewards to match batched observation shapes.
+
+---
+
+### `NoopResetEnv`
+
+Executes a random number of no-op (zero-action) steps after each reset to randomise the starting state, following the Atari training protocol.
+
+```python
+from torchrl.envs.transforms import NoopResetEnv
+t = NoopResetEnv(noops=30, random=True)
+```
+
+---
+
+### `BatchSizeTransform`
+
+Reshapes the `batch_size` of the environment. Useful when wrapping a single environment so it appears as a batch of size `[1]`.
+
+---
+
+### `BurnInTransform`
+
+Runs a burn-in phase of `burn_in` steps at the beginning of each sequence without collecting data. Required by stateful models such as RNNs when sampling from a replay buffer.
+
+---
+
+## Compose Multiple Transforms
+
+<Tabs>
+  <Tab title="Sequential Pipeline">
+    ```python
+    from torchrl.envs import GymEnv, TransformedEnv
+    from torchrl.envs.transforms import (
+        Compose,
+        ToTensorImage,
+        GrayScale,
+        Resize,
+        CatFrames,
+        DoubleToFloat,
+        StepCounter,
+        RewardClipping,
+    )
+
+    env = TransformedEnv(
+        GymEnv("ALE/Pong-v5", from_pixels=True),
+        Compose(
+            ToTensorImage(in_keys=["pixels"]),
+            GrayScale(in_keys=["pixels"]),
+            Resize(84, 84, in_keys=["pixels"]),
+            CatFrames(N=4, dim=-3, in_keys=["pixels"]),
+            DoubleToFloat(),
+            StepCounter(max_steps=108_000),
+            RewardClipping(clamp_min=-1.0, clamp_max=1.0),
+        ),
+    )
+    env.check_env_specs()
+    ```
+  </Tab>
+  <Tab title="Normalised MuJoCo">
+    ```python
+    from torchrl.envs import GymEnv, TransformedEnv
+    from torchrl.envs.transforms import (
+        Compose,
+        ObservationNorm,
+        RewardScaling,
+        DoubleToFloat,
+        StepCounter,
+    )
+
+    base = GymEnv("HalfCheetah-v4")
+    env = TransformedEnv(
+        base,
+        Compose(
+            DoubleToFloat(),
+            ObservationNorm(in_keys=["observation"], loc=0.0, scale=1.0),
+            RewardScaling(loc=0.0, scale=0.1),
+            StepCounter(max_steps=1000),
+        ),
+    )
+
+    # Collect normalisation statistics from 1000 steps
+    env.transform[1].init_stats(1000)
+    env.check_env_specs()
+    ```
+  </Tab>
+</Tabs>
+
+---
+
+## Quick-Reference Table
+
+<Note>
+Transforms marked **New in 0.13** were added in TorchRL 0.13 and may not be present in older releases.
+</Note>
+
+| Transform | Category | Description |
+|---|---|---|
+| `ObservationNorm` | Observation | Shift + scale observations with configurable loc/scale. |
+| `ToTensorImage` | Observation | uint8 HWC → float32 CHW in [0, 1]. |
+| `GrayScale` | Observation | RGB → single-channel grayscale. |
+| `Resize` | Observation | Resize pixel tensors to (w, h). |
+| `CenterCrop` | Observation | Centre-crop pixels to a fixed size. |
+| `UnsqueezeTransform` | Observation | Insert a new dimension. |
+| `SqueezeTransform` | Observation | Remove a size-1 dimension. |
+| `FlattenObservation` | Observation | Flatten a range of dimensions. |
+| `CatFrames` | Observation | Stack N consecutive frames. |
+| `PermuteTransform` | Observation | Permute tensor axes. |
+| `NextObservationDelta` | Observation | Next obs − current obs delta. *(New in 0.13)* |
+| `FrameSkipTransform` | Observation | Repeat action N steps. |
+| `RewardScaling` | Reward | Linear reward transform. |
+| `RewardClipping` | Reward | Clip rewards to [min, max]. |
+| `RewardSum` | Reward | Running episode return accumulator. |
+| `BinarizeReward` | Reward | Map reward to {0, 1}. |
+| `Reward2GoTransform` | Reward | Discounted return for offline data. |
+| `ActionScaling` | Action | Rescale policy outputs to action spec. |
+| `FlattenAction` | Action | Flatten multi-dimensional actions. |
+| `ActionDiscretizer` | Action | Continuous → discrete action grid. |
+| `ActionMask` | Action | Apply action legality mask. |
+| `StepCounter` | Utility | Count steps; optional truncation. |
+| `DTypeCastTransform` | Utility | Cast tensor dtypes. |
+| `DoubleToFloat` | Utility | float64 → float32 convenience. |
+| `DeviceCastTransform` | Utility | Move tensors to a device. |
+| `VecNorm` | Utility | Shared running normalisation. |
+| `ExcludeTransform` | Utility | Remove keys from TensorDict. |
+| `InitTracker` | Utility | Mark first post-reset step. |
+| `TensorDictPrimer` | Utility | Pre-fill absent keys at reset. |
+| `RenameTransform` | Utility | Rename TensorDict keys. |
+| `TerminateTransform` | Utility | Custom termination condition. *(New in 0.13)* |
+| `ExpandAs` | Utility | Broadcast tensor shape. *(New in 0.13)* |
+| `NoopResetEnv` | Utility | Random no-op steps after reset. |
+| `BurnInTransform` | Utility | Burn-in for stateful models. |
+| `BatchSizeTransform` | Utility | Reshape environment batch size. |
