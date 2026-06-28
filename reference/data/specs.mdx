@@ -1,13 +1,13 @@
 ---
 title: "Tensor Specs: Typing Actions, Observations, and Rewards"
 sidebarTitle: "Tensor Specs"
-description: "TorchRL specs define shape, dtype, domain, and device for every TensorDict entry. Reference for BoundedTensorSpec, DiscreteTensorSpec, CompositeSpec, and spec operations."
+description: "TorchRL specs define shape, dtype, and domain for every tensor. Reference for Bounded, Categorical, Composite, OneHot, Unbounded, and Binary spec classes."
 ---
 
 TorchRL specs are metadata containers that describe what a tensor should look like — its shape, dtype, device, and the mathematical domain it lives in. They are attached to every environment under `observation_spec`, `action_spec`, `reward_spec`, and `done_spec`, and are propagated automatically through transforms and wrappers. Specs serve three main purposes: **shape and dtype checking** (catching bugs before a backward pass), **automatic action sampling** via `spec.rand()` (random agents, exploration layers, and testing), and **transform validation** (ensuring that a transform's output remains in the expected domain).
 
 <Note>
-The spec class names were shortened in recent TorchRL versions. The canonical short names (`Bounded`, `Categorical`, `OneHot`, `Composite`, `Unbounded`, etc.) are aliased in `torchrl.data` alongside the legacy long names (`BoundedTensorSpec`, `DiscreteTensorSpec`, `CompositeSpec`, …). Both forms are supported.
+The spec class names were shortened in recent TorchRL versions. The canonical names (`Bounded`, `Categorical`, `OneHot`, `Composite`, `Unbounded`, etc.) are exported from `torchrl.data`. The legacy long names (`BoundedTensorSpec`, `DiscreteTensorSpec`, `CompositeSpec`, …) are no longer available and should not be used.
 </Note>
 
 ## Why Specs Matter
@@ -146,11 +146,11 @@ print(reward_spec.rand())  # draws from N(0, 1)
 
 ## Discrete Specs
 
-### `Categorical` / `DiscreteTensorSpec`
+### `Categorical`
 
 A scalar-indexed categorical spec. Values are integers in `{0, 1, ..., n-1}`. More memory-efficient than `OneHot` for large categorical variables. Use `n=-1` for an environment whose action space is dynamically sized; call `spec.set_provisional_n(k)` before sampling.
 
-**Import path:** `torchrl.data.Categorical` (alias: `torchrl.data.Categorical`)
+**Import path:** `torchrl.data.Categorical`
 
 <ParamField body="n" type="int" required>
   Number of possible outcomes. Use `-1` for a dynamically-sized space.
@@ -189,7 +189,7 @@ print(action_spec.rand())  # always 0, 2, or 4
 
 ---
 
-### `OneHot` / `OneHotDiscreteTensorSpec`
+### `OneHot`
 
 One-hot encoding of a categorical variable. The last dimension of the tensor has size `n` and exactly one element is `True` (or `1`). Enables differentiable indexing via tensor multiplication.
 
@@ -231,7 +231,7 @@ back  = spec.to_one_hot(categ)
 
 ---
 
-### `MultiOneHot` / `MultiOneHotDiscreteTensorSpec`
+### `MultiOneHot`
 
 Concatenation of multiple one-hot vectors along the last dimension. Useful for multi-dimensional discrete action spaces (e.g., multiple discrete sub-actions at each step).
 
@@ -301,7 +301,7 @@ Integer-valued counterpart of `MultiOneHot`. Each element of the output vector i
 
 ---
 
-### `Binary` / `BinaryDiscreteTensorSpec`
+### `Binary`
 
 A spec for binary vectors where each element is independently `0` or `1`. Unlike `OneHot`, multiple elements may be active simultaneously. Uses `torch.int8` by default.
 
@@ -361,7 +361,7 @@ A spec that draws samples from a fixed set of allowed values. Unlike `Categorica
 
 ## Composite Spec
 
-### `Composite` / `CompositeSpec`
+### `Composite`
 
 A dictionary-like container for nested specs. Analogous to `TensorDict` but for spec metadata. Each leaf is a `TensorSpec`; leaves can be `None` to indicate unconstrained entries. The `shape` attribute acts like a `TensorDict`'s `batch_size` — it is the common leading shape for all leaf specs.
 
@@ -513,22 +513,4 @@ print(tenv.observation_spec)  # updated by the transform
 Use `torchrl.envs.utils.make_composite_from_td(tensordict)` to automatically generate a `Composite` spec from an observed TensorDict. This is a convenient starting point when building a custom environment.
 </Tip>
 
----
 
-## Legacy Name Aliases
-
-The following legacy names are all still importable from `torchrl.data` and resolve to the modern spec classes:
-
-| Legacy name | Modern name |
-|---|---|
-| `BoundedTensorSpec` | `Bounded` |
-| `BoundedContinuousTensorSpec` | `BoundedContinuous` |
-| `DiscreteTensorSpec` | `Categorical` |
-| `OneHotDiscreteTensorSpec` | `OneHot` |
-| `MultiOneHotDiscreteTensorSpec` | `MultiOneHot` |
-| `BinaryDiscreteTensorSpec` | `Binary` |
-| `UnboundedContinuousTensorSpec` | `UnboundedContinuous` |
-| `UnboundedDiscreteTensorSpec` | `UnboundedDiscrete` |
-| `CompositeSpec` | `Composite` |
-| `NdBoundedTensorSpec` | `Bounded` |
-| `NdUnboundedContinuousTensorSpec` | `UnboundedContinuous` |

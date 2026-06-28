@@ -1,7 +1,7 @@
 ---
-title: "Policy Modules, Actors, and Critics in TorchRL"
+title: "Policy Modules, Actors, and Critics in TorchRL Guide"
 sidebarTitle: "Modules & Policies"
-description: "TorchRL modules are PyTorch nn.Modules with explicit TensorDict key contracts. Learn about ProbabilisticActor, ValueOperator, ActorCriticWrapper, and exploration modules."
+description: "TorchRL modules are nn.Modules with explicit TensorDict key contracts. Learn ProbabilisticActor, ValueOperator, ActorCriticWrapper, and exploration."
 ---
 
 Every network in TorchRL is a standard PyTorch `nn.Module` wrapped with an explicit declaration of which TensorDict keys it reads and which it writes. This **key contract** makes the data flow of the entire pipeline visible at construction time, lets components be reconfigured without editing network code, and enables collectors, replay buffers, and loss modules to compose with any policy without knowing its architecture. The `tensordict.nn` package provides `TensorDictModule`, `TensorDictSequential`, and `TensorDictModuleBase` as the building blocks; TorchRL layers such as `ProbabilisticActor` and `ValueOperator` inherit from these.

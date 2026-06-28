@@ -1,7 +1,7 @@
 ---
 title: "Replay Buffer Classes and Configuration in TorchRL"
 sidebarTitle: "Replay Buffers"
-description: "TorchRL replay buffers compose storage, samplers, and writers independently. Reference for ReplayBuffer, TensorDictReplayBuffer, prioritized buffers, HER, and Ray-based buffers."
+description: "TorchRL replay buffers compose storage, samplers, and writers independently. Reference for ReplayBuffer, TensorDictReplayBuffer, and storage classes."
 ---
 
 TorchRL's replay buffers are fully composable: you independently choose a **storage** backend (how data is held in memory), a **sampler** (how indices are selected at sample time), and a **writer** (how new data is inserted). Optional **transforms** are applied after sampling, mirroring the environment transform API. This composability means you can swap any component without touching the rest of your training loop.
@@ -221,6 +221,10 @@ Convenience class that wires `TensorDictReplayBuffer` together with a `Prioritiz
 
 <ParamField body="storage" type="Storage | Callable" optional>
   Storage backend. Defaults to `ListStorage(max_size=1_000)`.
+</ParamField>
+
+<ParamField body="sampler_device" type="str | torch.device" optional>
+  Device where the priority sampler trees are stored. Defaults to `None` (inferred from the storage device).
 </ParamField>
 
 <ParamField body="sync" type="bool" default="True">
@@ -541,8 +545,8 @@ Samples contiguous sub-trajectories (slices) from a buffer containing episode da
   Key that marks episode boundaries.
 </ParamField>
 
-<ParamField body="traj_key" type="NestedKey" default='"episode"'>
-  Key storing trajectory IDs. Used when `end_key` is absent or expensive to read.
+<ParamField body="traj_key" type="NestedKey" optional>
+  Key storing trajectory IDs. Used when `end_key` is absent or expensive to read. Defaults to `None`.
 </ParamField>
 
 <ParamField body="strict_length" type="bool" default="True">

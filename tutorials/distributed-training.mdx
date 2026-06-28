@@ -17,7 +17,7 @@ import torch
 import torch.nn as nn
 from tensordict.nn import TensorDictModule
 from torchrl.collectors import Collector
-from torchrl.envs.libs.gym import GymEnv
+from torchrl.envs import GymEnv
 
 # A minimal linear policy for demonstration
 policy = TensorDictModule(
@@ -294,9 +294,9 @@ from torchrl.data import LazyTensorStorage, TensorDictReplayBuffer
 from torchrl.data.replay_buffers.samplers import SamplerWithoutReplacement
 from torchrl.envs import (
     ClipTransform, DoubleToFloat, ExplorationType,
+    GymEnv,
     RewardSum, StepCounter, TransformedEnv, VecNorm,
 )
-from torchrl.envs.libs.gym import GymEnv
 from torchrl.modules import MLP, ProbabilisticActor, TanhNormal, ValueOperator
 from torchrl.objectives import ClipPPOLoss, group_optimizers
 from torchrl.objectives.value.advantages import GAE

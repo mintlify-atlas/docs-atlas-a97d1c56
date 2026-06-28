@@ -1,5 +1,5 @@
 ---
-title: "Environment API: EnvBase, Specs, and GymLikeEnv"
+title: "TorchRL Environment API: EnvBase, Specs, GymLikeEnv"
 sidebarTitle: "Env Overview"
 description: "TorchRL's EnvBase class defines the universal environment interface. Learn about reset, step, rollout, specs, and how to verify environment compliance."
 ---
@@ -248,7 +248,7 @@ zero   = spec.zero()          # TensorDict of zeros
 
 ---
 
-### `Bounded` (formerly `BoundedTensorSpec`)
+### `Bounded`
 
 A continuous or discrete spec with explicit lower and upper bounds.
 
@@ -276,7 +276,7 @@ print(spec.rand())    # Tensor of shape [6], values in [-1, 1]
 
 ---
 
-### `Unbounded` (formerly `UnboundedContinuousTensorSpec`)
+### `Unbounded`
 
 A continuous spec with no range constraint. Used for most observations and rewards.
 
@@ -287,7 +287,7 @@ spec = Unbounded(shape=(17,), dtype=torch.float64)
 
 ---
 
-### `Categorical` (formerly `DiscreteTensorSpec`)
+### `Categorical`
 
 An integer-valued spec representing a categorical action or observation with `n` possible values.
 
@@ -303,7 +303,7 @@ print(spec.rand())    # tensor(2) or similar
 
 ---
 
-### `OneHot` (formerly `OneHotDiscreteTensorSpec`)
+### `OneHot`
 
 Like `Categorical` but samples are one-hot encoded boolean tensors of shape `(..., n)`.
 

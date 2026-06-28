@@ -1,7 +1,7 @@
 ---
-title: "Offline Datasets and Data Loaders in TorchRL"
+title: "Offline RL Dataset Loaders and Experience Replay Classes"
 sidebarTitle: "Datasets"
-description: "TorchRL provides dataset loaders for D4RL, LeRobot, Minari, Atari DQN, Open X-Embodiment, and more. Each returns TensorDict-compatible replay buffers for offline RL training."
+description: "TorchRL dataset loaders for D4RL, LeRobot, Minari, Atari DQN, and Open X-Embodiment. Each returns a TensorDict replay buffer for offline RL training."
 ---
 
 TorchRL ships built-in loaders for the most widely-used offline RL and robot-learning datasets. Every loader extends `BaseDatasetExperienceReplay`, which is itself a `TensorDictReplayBuffer`. This means offline data plugs directly into the same training loop as any online buffer: call `dataset.sample(batch_size)` to get a `TensorDict`, apply transforms via `dataset.append_transform(t)`, and checkpoint with `dataset.dumps(path)`. Data is stored in TorchRL's **TED (TensorDict Episode Data)** format — a flat `TensorDict` with fields `observation`, `action`, `reward`, `next.observation`, `next.done`, `next.terminated`, and `next.truncated`.

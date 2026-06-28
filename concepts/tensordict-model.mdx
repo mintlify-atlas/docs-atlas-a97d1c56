@@ -1,7 +1,7 @@
 ---
-title: "The TensorDict Data Model in TorchRL"
+title: "Understanding the TensorDict Data Model in TorchRL"
 sidebarTitle: "TensorDict Model"
-description: "TensorDict is the shared data container that makes every TorchRL component composable. Learn how named, batched tensors flow through environments, collectors, and losses."
+description: "TensorDict is the shared data container that makes TorchRL composable. Learn how named, batched tensors flow through environments, collectors, and losses."
 ---
 
 TorchRL is built on a single unifying idea: every piece of data in the training loop — observations, actions, rewards, recurrent states, priorities, agent groupings — lives inside a **TensorDict**. TensorDict is a dictionary-like tensor container that supports PyTorch operations, device transfers, shared-memory storage, memmaps, lazy views, and `nn.Module` wrappers. Rather than passing parallel Python lists or positional tuples between components, TorchRL threads one structured object through the entire pipeline so that environments, collectors, replay buffers, and loss modules can all consume and produce the same type without any glue code.

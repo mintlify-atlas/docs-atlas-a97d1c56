@@ -1,7 +1,7 @@
 ---
-title: "Recurrent Policies with LSTM and GRU in TorchRL"
+title: "Recurrent Policies with LSTM and GRU Modules in TorchRL"
 sidebarTitle: "Recurrent Policies"
-description: "Implement recurrent RL with LSTMModule and GRUModule in TorchRL. Learn the recurrent state lifecycle, how hidden states flow through collectors, and sequence training."
+description: "Implement recurrent RL with LSTMModule and GRUModule in TorchRL. Covers hidden-state lifecycle, collector integration, and sequence training."
 ---
 
 Partially observable environments — tasks where the agent cannot see the full environment state — are common in robotics, finance, and real-world control. A feedforward policy cannot integrate information across time steps; a recurrent policy can. TorchRL provides `LSTMModule` and `GRUModule`, TensorDict-compatible wrappers around `torch.nn.LSTM` and `torch.nn.GRU` that handle the mechanics of hidden-state routing automatically. This tutorial covers how to build recurrent policies, how the hidden-state lifecycle interacts with collectors and environments, and the performance backends available for large-scale training.
@@ -120,7 +120,7 @@ env_gru = env_gru.append_transform(gru_module.make_tensordict_primer())
 
 ### Understand the recurrent state lifecycle
 
-The `LSTMModule` and `GRUModule` operate in two distinct modes controlled by `set_recurrent_mode()`:
+The `LSTMModule` and `GRUModule` operate in two distinct modes controlled by the `set_recurrent_mode` context manager (imported from `torchrl.modules`):
 
 <Tabs>
 <Tab title="Step mode (collection)">
@@ -142,14 +142,16 @@ for _ in range(5):
 In **recurrent mode**, the module processes a full trajectory (the time dimension is the last batch dimension). This uses the multi-step LSTM/GRU forward pass, which is more efficient for training on stored rollouts.
 
 ```python
-# Switch to recurrent mode for training
-lstm_module_train = lstm_module.set_recurrent_mode(True)
+from torchrl.modules import set_recurrent_mode
 
-# Collect a trajectory (shape [T, ...])
-traj = env.rollout(policy=policy, max_steps=32)
+# Switch to recurrent mode using the context manager
+# (calling lstm_module.set_recurrent_mode() directly is not supported)
+with set_recurrent_mode(True):
+    # Collect a trajectory (shape [T, ...])
+    traj = env.rollout(policy=policy, max_steps=32)
 
-# Apply the LSTM over the full trajectory in one pass
-traj = lstm_module_train(traj)
+    # Apply the LSTM over the full trajectory in one pass
+    traj = lstm_module(traj)
 ```
 </Tab>
 </Tabs>
@@ -198,7 +200,7 @@ from torchrl.data import LazyTensorStorage, TensorDictReplayBuffer
 from torchrl.data.replay_buffers.samplers import SamplerWithoutReplacement
 from torchrl.objectives import ClipPPOLoss
 from torchrl.objectives.value.advantages import GAE
-from torchrl.modules import ValueOperator
+from torchrl.modules import ValueOperator, set_recurrent_mode
 
 # Critic that also takes hidden state as input
 # (simplest option: feedforward critic on LSTM output)
@@ -232,9 +234,8 @@ optim = torch.optim.Adam(loss_module.parameters(), lr=3e-4)
 
 for batch in collector:
     # Switch LSTM to recurrent mode for advantage computation
-    with lstm_module.set_recurrent_mode(True), lstm_critic.set_recurrent_mode(True):
-        with torch.no_grad():
-            batch = adv_module(batch)
+    with set_recurrent_mode(True), torch.no_grad():
+        batch = adv_module(batch)
 
     replay_buffer.extend(batch.reshape(-1))
 
@@ -300,7 +301,7 @@ from torchrl.collectors import Collector
 from torchrl.data import LazyTensorStorage, TensorDictReplayBuffer
 from torchrl.data.replay_buffers.samplers import SamplerWithoutReplacement
 from torchrl.envs import GymEnv, InitTracker, TransformedEnv, StepCounter
-from torchrl.modules import LSTMModule, MLP, ValueOperator
+from torchrl.modules import LSTMModule, MLP, ValueOperator, set_recurrent_mode
 from torchrl.objectives import ClipPPOLoss
 from torchrl.objectives.value.advantages import GAE
 
@@ -365,7 +366,7 @@ rb = TensorDictReplayBuffer(
 )
 
 for data in collector:
-    with lstm.set_recurrent_mode(True), torch.no_grad():
+    with set_recurrent_mode(True), torch.no_grad():
         data = adv(data)
     rb.extend(data.reshape(-1))
     for batch in rb:
@@ -387,6 +388,6 @@ collector.shutdown()
 | Recurrent module (GRU) | `GRUModule` | Wraps `nn.GRU`; keys: `[obs, h]` → `[out, (next,h)]` |
 | Episode boundary marker | `InitTracker` | Adds `"is_init"` flag; used by LSTM/GRU to zero hidden states |
 | Hidden state injection | `make_tensordict_primer()` | Pre-allocates zero hidden states on environment reset |
-| Mode switching | `set_recurrent_mode(True/False)` | Context manager / permanent toggle for step vs sequence mode |
+| Mode switching | `set_recurrent_mode(True/False)` | Context manager from `torchrl.modules` for step vs sequence mode |
 | Scan backend | `recurrent_backend="scan"` | `torch.compile`-compatible; needs `hoptorch` |
 | Triton backend | `recurrent_backend="triton"` | GPU kernel; needs `triton>=2.2` |

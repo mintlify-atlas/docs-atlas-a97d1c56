@@ -1,7 +1,7 @@
 ---
 title: "Recurrent Modules: LSTMModule and GRUModule in TorchRL"
 sidebarTitle: "Recurrent Modules"
-description: "TorchRL's LSTMModule and GRUModule integrate hidden states into TensorDict, enabling recurrent policies with automatic state management across environment steps."
+description: "LSTMModule and GRUModule store hidden states as TensorDict keys, enabling recurrent policies with automatic state management across environment steps."
 ---
 
 Recurrent policies are essential whenever the environment is partially observed and a single frame is not enough to determine the optimal action. Standard PyTorch `nn.LSTM` and `nn.GRU` modules require you to thread hidden states manually between calls, which conflicts with TorchRL's TensorDict-based data flow. TorchRL solves this with `LSTMModule` and `GRUModule`: they store hidden states as ordinary TensorDict keys under well-defined names, making recurrent state part of the same structured dictionary that carries observations, actions, and rewards. Collectors automatically carry hidden states forward and reset them at episode boundaries.
@@ -101,16 +101,29 @@ The `StepCountTransform` (or `RolloutWrapper`) copies `td["next"]["rs_h"]` → `
 
 ### set_recurrent_mode
 
-`LSTMModule.set_recurrent_mode(mode=True)` switches between single-step and sequence-processing behavior. Use it as a context manager or call it permanently on a module:
+`set_recurrent_mode` (from `torchrl.modules`) switches between single-step and sequence-processing behavior. Use it as a context manager during training or set the default via the `default_recurrent_mode` constructor argument:
 
 ```python
+from torchrl.modules import set_recurrent_mode
+
 # Context manager (preferred for training)
 with set_recurrent_mode():
     output = lstm_module(trajectory_td)  # td has shape [B, T]
 
-# Permanent toggle (returns the module for chaining)
-lstm_training = lstm_module.set_recurrent_mode(True)
+# Set default recurrent mode at construction time
+lstm_module = LSTMModule(
+    input_size=64, hidden_size=64,
+    in_key="x", out_key="y",
+    default_recurrent_mode=True,
+)
 ```
+
+<Note>
+  The instance method `lstm_module.set_recurrent_mode()` was removed in
+  TorchRL v0.8 and now raises `RuntimeError`. Use the `set_recurrent_mode`
+  context manager from `torchrl.modules` or the `default_recurrent_mode`
+  constructor argument instead.
+</Note>
 
 ### make_tensordict_primer
 
@@ -130,7 +143,7 @@ import torch
 from torch import nn
 from tensordict.nn import TensorDictSequential as Seq, TensorDictModule as Mod
 from torchrl.envs import TransformedEnv, InitTracker, GymEnv
-from torchrl.modules import MLP, LSTMModule
+from torchrl.modules import MLP, LSTMModule, set_recurrent_mode
 
 # Environment
 env = TransformedEnv(GymEnv("Pendulum-v1"), InitTracker())
@@ -218,7 +231,6 @@ All other parameters and behaviors — `set_recurrent_mode`, `make_tensordict_pr
 from torchrl.envs import TransformedEnv, InitTracker, GymEnv
 from torchrl.modules import MLP, GRUModule
 from tensordict.nn import TensorDictSequential as Seq, TensorDictModule as Mod
-from torchrl.modules.tensordict_module.rnn import set_recurrent_mode
 
 env = TransformedEnv(GymEnv("Pendulum-v1"), InitTracker())
 obs_size = env.observation_spec["observation"].shape[-1]  # 3

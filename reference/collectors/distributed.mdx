@@ -1,7 +1,7 @@
 ---
 title: "Distributed Collectors with RPC and Ray in TorchRL"
 sidebarTitle: "Distributed Collectors"
-description: "TorchRL distributed collectors use PyTorch RPC and Ray to scale data collection across machines. Reference for MultiSyncCollector, MultiAsyncCollector, and DistributedDataCollector."
+description: "Scale RL data collection across machines with TorchRL. Reference for MultiSyncCollector, MultiAsyncCollector, DistributedCollector, and RayCollector APIs."
 ---
 
 Scaling reinforcement learning beyond a single machine requires distributing the environment-policy interaction loop across multiple workers, nodes, or cloud VMs. TorchRL ships four distributed collection strategies that all present the same iterator interface as single-process collectors: `MultiSyncCollector` and `MultiAsyncCollector` for multi-process collection on one machine, and `DistributedCollector` (torch.distributed backend) and `RayCollector` (Ray backend) for true multi-node distribution. All of them inherit from `BaseCollector`, so switching from a local `Collector` to a distributed one requires only changing the constructor — the training loop stays identical.
@@ -493,16 +493,23 @@ All distributed collectors push fresh policy weights to remote workers through `
 
 ### VanillaWeightUpdater
 
-The simplest updater — performs an in-place `load_state_dict` on each worker's policy. Suitable when workers share memory (e.g., `MultiSyncCollector` on one machine).
+The simplest updater — performs an in-place weight copy on each worker's policy. Suitable when workers share memory (e.g., `MultiSyncCollector` on one machine). The constructor requires `policy_weights`, a locked `TensorDict` of the policy's parameters. Use the `from_policy` classmethod for a convenient one-liner.
+
+<Warning>
+`VanillaWeightUpdater` (and the entire `WeightUpdaterBase` hierarchy) is deprecated. Use `WeightSyncScheme` from `torchrl.weight_update.weight_sync_schemes` for new code.
+</Warning>
 
 ```python
+from tensordict import TensorDict
 from torchrl.collectors import MultiSyncCollector, VanillaWeightUpdater
+
+policy_weights = TensorDict.from_module(policy).lock_()
 
 collector = MultiSyncCollector(
     [env_maker] * 4,
     policy=policy,
     frames_per_batch=400,
-    weight_updater=VanillaWeightUpdater(),
+    weight_updater=VanillaWeightUpdater(policy_weights=policy_weights),
 )
 collector.update_policy_weights_(policy)
 ```

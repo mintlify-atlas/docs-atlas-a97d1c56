@@ -1,7 +1,7 @@
 ---
 title: "TorchRL: Modular Reinforcement Learning for PyTorch"
 sidebarTitle: "Introduction"
-description: "TorchRL is a primitive-first RL library for PyTorch. Learn how TensorDict-first pipelines, composable environments, collectors, and loss modules fit together."
+description: "TorchRL is a primitive-first RL library for PyTorch. Learn how TensorDict pipelines, composable environments, collectors, and loss modules fit together."
 ---
 
 TorchRL is a PyTorch-native toolkit for reinforcement learning, decision making, robotics, and simulation. Rather than a single algorithm implementation or a narrow benchmark suite, it is a collection of composable pieces for building RL systems while keeping code close to the PyTorch programming model. The library is built around three core design principles: data should have names, structure, batch dimensions, and devices all the way through the training loop; environments, policies, replay buffers, objectives, and collectors should be independent modules that can be swapped without rewriting the rest of the stack; and research code should scale from a local prototype to vectorized, multiprocess, distributed, compiled, recurrent, multi-agent, model-based, or offline workflows without changing the data model.

@@ -1,7 +1,7 @@
 ---
 title: "Actor and Critic Modules for Policy Construction in TorchRL"
 sidebarTitle: "Actors & Critics"
-description: "TorchRL provides ProbabilisticActor, ValueOperator, ActorCriticWrapper, and QValueActor for building policies. Each module declares explicit TensorDict in/out key contracts."
+description: "TorchRL provides ProbabilisticActor, ValueOperator, and QValueActor for building policies with explicit TensorDict in/out key contracts."
 ---
 
 TorchRL's actor and critic modules are thin wrappers around ordinary `nn.Module` objects that give them a **TensorDict interface**: each module declares which keys it reads from and writes to a `TensorDict`, making policy construction composable and data-flow explicit. Rather than wiring raw tensor arguments through function calls, you describe your policy as a sequence of named transformations on a shared dictionary. This page covers all the building blocks — from the base `TensorDictModule` through stochastic actors, value operators, and combined actor-critic architectures.
@@ -301,9 +301,11 @@ actor = QValueActor(module=net, spec=spec, in_keys=["observation"])
   that shape.
 </ParamField>
 
-<ParamField path="depth" type="int" default="0">
+<ParamField path="depth" type="int" optional>
   Number of hidden layers. `depth=0` produces a single linear layer;
-  `depth=N` produces `N+1` linear layers.
+  `depth=N` produces `N+1` linear layers. Defaults to `None`, which
+  derives depth from the length of `num_cells` (or `0` if `num_cells`
+  is also omitted).
 </ParamField>
 
 <ParamField path="num_cells" type="int | Sequence[int]" default="32">
@@ -326,7 +328,7 @@ actor = QValueActor(module=net, spec=spec, in_keys=["observation"])
 ```python
 from torchrl.modules import MLP
 
-# 3-layer network: 32 → 32 → 32 → 6
+# 3-layer network: 8 → 32 → 32 → 6
 mlp = MLP(in_features=8, out_features=6, depth=2, num_cells=32)
 
 # Lazy input inference + per-layer widths

@@ -1,7 +1,7 @@
 ---
 title: "Single-Process and Async Collectors in TorchRL"
 sidebarTitle: "Single Collectors"
-description: "Collector and AsyncCollector manage the policy-environment interaction loop for single-process data collection in TorchRL. Reference for parameters, iteration, and weight sync."
+description: "TorchRL single-process collectors: Collector, AsyncCollector, and Evaluator. API reference for constructor params, iteration protocol, and weight sync."
 ---
 
 TorchRL collectors are the central engine that drives the policy-environment interaction loop. A collector steps an environment with a policy, stacks the per-step `TensorDict` results into batches of a requested size, and yields them to your training loop as a standard Python iterator. All collector classes descend from `BaseCollector`, which implements the shared iteration protocol, trajectory assembly, weight-update machinery, and profiling hooks. For single-machine workloads the two primary classes are `Collector` (in-process, synchronous) and `AsyncCollector` (policy run on a background process). `AsyncBatchedCollector` collects from many environments asynchronously in a single call, while `Evaluator` provides a dedicated, callback-driven evaluation harness that can run in a thread, a process, or a Ray actor.
@@ -269,6 +269,7 @@ Evaluator(
     frames_per_batch=None,
     collector_cls=None,
     collector_kwargs=None,
+    weight_sync_schemes=None,
     log_prefix="eval",
     reward_keys=("next", "reward"),
     done_keys=("next", "done"),
@@ -457,16 +458,23 @@ Set `update_at_each_batch=True` on multi-process collectors to automatically cal
 
 ### VanillaWeightUpdater
 
-`VanillaWeightUpdater` performs a simple in-place `load_state_dict` on the policy. This is the default for `Collector`. It is imported from `torchrl.collectors`.
+`VanillaWeightUpdater` performs a simple in-place weight copy on the policy. It is imported from `torchrl.collectors`. The constructor requires `policy_weights`, a locked `TensorDict` of the policy's parameters (use `TensorDict.from_module(policy).lock_()` to create one). Alternatively, use the `from_policy` classmethod to construct it from a policy directly.
+
+<Warning>
+`VanillaWeightUpdater` (and the entire `WeightUpdaterBase` hierarchy) is deprecated. Use `WeightSyncScheme` from `torchrl.weight_update.weight_sync_schemes` for new code.
+</Warning>
 
 ```python
+from tensordict import TensorDict
 from torchrl.collectors import Collector, VanillaWeightUpdater
+
+policy_weights = TensorDict.from_module(policy).lock_()
 
 collector = Collector(
     env_maker,
     policy=policy,
     frames_per_batch=200,
-    weight_updater=VanillaWeightUpdater(),
+    weight_updater=VanillaWeightUpdater(policy_weights=policy_weights),
 )
 collector.update_policy_weights_(policy)
 ```

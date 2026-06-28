@@ -1,7 +1,7 @@
 ---
 title: "Probability Distributions for Stochastic Policies in TorchRL"
 sidebarTitle: "Distributions"
-description: "TorchRL provides TanhNormal, MaskedCategorical, NormalParamExtractor, and other distributions optimized for RL policies with squashed actions and action masking."
+description: "TorchRL provides TanhNormal, MaskedCategorical, and other distributions for RL policies with bounded continuous actions and dynamic action masking."
 ---
 
 Standard PyTorch distributions work well for supervised learning but need small adaptations for reinforcement learning. Continuous control policies often require actions bounded to a fixed range — applying a `tanh` transform is the standard solution, but naïve `log_prob` computation through `tanh` is numerically unstable near ±1. Discrete policies in environments with dynamic invalid actions (e.g. board games, sequential decision trees) need a masked distribution that assigns zero probability to invalid choices. TorchRL's distributions address both concerns with numerically stable implementations and clean integration with `ProbabilisticActor`.
@@ -331,17 +331,17 @@ print((sample <= 1).all())       # True
 
 ## distributions_maps
 
-`distributions_maps` is a dictionary mapping lowercase string names to distribution classes, used for configuration-driven policy construction:
+`distributions_maps` is a dictionary mapping lowercased class-repr strings to distribution classes. The keys are produced by `str(dist_class).lower()`, which yields the full qualified class path enclosed in angle brackets. Look up a class by passing its class object directly as a key or by building the key via `str(MyDistClass).lower()`:
 
 ```python
-from torchrl.modules import distributions_maps
+from torchrl.modules import distributions_maps, TanhNormal
 
-print(list(distributions_maps.keys()))
-# ['delta', 'independentnormal', 'tanhdelta', 'tanhnormal',
-#  'truncatednormal', 'maskedcategorical', 'maskedonhotcategorical',
-#  'onehotcategorical', 'ordinal', 'onehotordinal']
+# Look up by constructing the key the same way the dict was built
+key = str(TanhNormal).lower()  # e.g. "<class 'torchrl.modules.distributions.continuous.tanhnormal'>"
+dist_class = distributions_maps[key]
 
-dist_class = distributions_maps["tanhnormal"]
+# Or look up by iterating values
+tanhnormal_class = next(v for v in distributions_maps.values() if v is TanhNormal)
 ```
 
 ---

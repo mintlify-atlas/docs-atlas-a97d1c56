@@ -1,7 +1,7 @@
 ---
-title: "Environments and Transform Pipelines in TorchRL"
+title: "TorchRL Environments and Transform Pipelines Guide"
 sidebarTitle: "Environments"
-description: "TorchRL environments expose typed specs for observations, actions, and rewards. Learn about EnvBase, TransformedEnv, vectorized containers, and the transform API."
+description: "TorchRL environments use typed specs for observations, actions, and rewards. Learn EnvBase, TransformedEnv, vectorized containers, and the transform API."
 ---
 
 Every environment in TorchRL derives from `EnvBase`, a PyTorch `nn.Module` subclass that communicates via TensorDict rather than raw tuples. Observations, actions, rewards, and done signals all live under named keys, and each field is described by a **spec** — a typed, bounded, or discrete descriptor that validates shapes, dtypes, and value ranges before a long training job starts. The same API works whether you are running a single-instance Pendulum environment, a 64-worker MuJoCo farm, or a custom game-engine simulator.
@@ -317,15 +317,16 @@ pool = AsyncEnvPool(
 TorchRL includes `ModelBasedEnvBase` and `DreamerEnv` / `WorldModelEnv` for model-based RL workflows where the environment is a learned neural network. They share the same `EnvBase` API so policies and collectors work without changes.
 
 ```python
-from torchrl.envs import DreamerEnv, WorldModelEnv
+from torchrl.envs import GymEnv, WorldModelEnv
+from torchrl.modules import WorldModel
 
-# WorldModelEnv wraps a learned world model as an EnvBase.
+# WorldModelEnv wraps a WorldModel and a reference env as an EnvBase.
+# base_env is only used for its specs (action, reward, done) — it is not stepped.
+base_env = GymEnv("Pendulum-v1")
 imagined_env = WorldModelEnv(
-    world_model=world_model,
-    prior_shape=prior_shape,
-    posterior_shape=posterior_shape,
-    obs_decoder=obs_decoder,
-    reward_model=reward_model,
+    world_model=world_model,   # a torchrl.modules.WorldModel instance
+    base_env=base_env,         # reference env for specs
+    batch_size=[4],
 )
 rollout = imagined_env.rollout(max_steps=15, policy=actor)
 ```

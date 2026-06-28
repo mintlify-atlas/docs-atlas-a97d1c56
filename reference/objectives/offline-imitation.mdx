@@ -53,12 +53,12 @@ loss_module = IQLLoss(
   targets, reducing overestimation.
 </ParamField>
 
-<ParamField path="temperature" type="float" default="3.0">
+<ParamField path="temperature" type="float" default="1.0">
   Inverse temperature β for advantage-weighted actor updates. Larger values
   make the actor more aggressive in following high-advantage actions.
 </ParamField>
 
-<ParamField path="expectile" type="float" default="0.7">
+<ParamField path="expectile" type="float" default="0.5">
   Expectile τ ∈ (0.5, 1.0) for value regression. Higher τ (e.g. 0.9) is
   critical for long-horizon tasks such as AntMaze that require dynamic
   programming ("stitching").
@@ -242,6 +242,13 @@ loss_module = BCLoss(actor_network=actor)
   The actor to be trained. Works with both stochastic policies (minimizes NLL)
   and deterministic policies (minimizes reconstruction loss). Any module that
   implements `get_dist()` is handled as stochastic.
+</ParamField>
+
+<ParamField path="loss_function" type='str | Callable | None' default="None">
+  Loss function used when the actor is deterministic (non-distribution-based).
+  One of `"l1"`, `"l2"`, `"mse"`, `"smooth_l1"`, `"cross_entropy"`, or a
+  custom callable. When `None`, the loss defaults to the negative log-likelihood
+  of the policy distribution (NLL for stochastic actors).
 </ParamField>
 
 <ParamField path="reduction" type="str" default='"mean"'>

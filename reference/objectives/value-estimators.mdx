@@ -281,7 +281,7 @@ Both compute similar weighted multi-step estimates. The differences are:
 
 ## TD0Estimator
 
-`TD0Estimator` (also exported as `TDEstimator` for backwards compatibility) computes 1-step bootstrapped TD targets:
+`TD0Estimator` computes 1-step bootstrapped TD targets:
 
 ```
 V_target(s_t) = r_t + γ (1 − done_t) V(s_{t+1})

@@ -1,5 +1,5 @@
 ---
-title: "Third-Party Environment Wrappers in TorchRL"
+title: "TorchRL Third-Party Environment Wrappers Reference"
 sidebarTitle: "Third-Party Libs"
 description: "TorchRL wraps Gymnasium, DM Control, Brax, MuJoCo, IsaacLab, PettingZoo, VMAS, SMACv2, and more. Each wrapper exposes the standard EnvBase interface."
 ---
@@ -157,8 +157,8 @@ print(td.shape)   # torch.Size([256, 100])
   When greater than 1, returns a `ParallelEnv` of `BraxEnv` instances (orthogonal to `batch_size`).
 </ParamField>
 
-<ParamField name="cache_clear_frequency" type="int" default="False">
-  Clear JAX's internal cache every N steps to prevent memory leaks when using `requires_grad=True`.
+<ParamField name="cache_clear_frequency" type="int | None" default="None">
+  Clear JAX's internal cache every N steps to prevent memory leaks when using `requires_grad=True`. Defaults to `None` (disabled). Pass an integer to enable periodic cache clearing.
 </ParamField>
 
 <Note>
@@ -233,9 +233,9 @@ print(td.shape)   # torch.Size([32, 50])
   Number of parallel environments to vectorise.
 </ParamField>
 
-<ParamField name="n_agents" type="int" default="2">
-  Number of agents in each environment.
-</ParamField>
+<Note>
+`n_agents` and other scenario-specific parameters (e.g. reward sparsity, collision penalties) are passed as extra keyword arguments directly to the VMAS scenario constructor, not as constructor params of `VmasEnv` itself. The available arguments vary by scenario — see the [VMAS scenarios folder](https://github.com/proroklab/VectorizedMultiAgentSimulator/tree/main/vmas/scenarios) for details.
+</Note>
 
 ---
 
@@ -263,8 +263,8 @@ td = env.rollout(max_steps=25)
   PettingZoo task name (e.g. `"simple_spread_v3"`, `"pistonball_v6"`).
 </ParamField>
 
-<ParamField name="parallel" type="bool" default="False">
-  Use the PettingZoo parallel (simultaneous-action) API. When `False`, the AEC turn-taking API is used.
+<ParamField name="parallel" type="bool">
+  Required. Use the PettingZoo parallel (simultaneous-action) API when `True`. When `False`, the AEC turn-taking API is used. No default — must be specified explicitly.
 </ParamField>
 
 ---

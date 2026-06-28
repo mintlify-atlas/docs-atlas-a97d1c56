@@ -1,7 +1,7 @@
 ---
-title: "Data Collectors: Batching Trajectories in TorchRL"
+title: "Data Collectors: Batching RL Trajectories in TorchRL"
 sidebarTitle: "Collectors"
-description: "Collectors manage the interaction loop between policies and environments. Learn about Collector, MultiSyncCollector, MultiAsyncCollector, and weight synchronization."
+description: "Collectors manage the interaction loop between policies and environments. Learn about Collector, MultiSyncCollector, MultiAsyncCollector, and weight sync."
 ---
 
 A collector owns the execution loop that runs a policy inside one or more environments and returns batches of trajectory data as TensorDicts. Rather than writing your own rollout loop, you hand a collector a policy, an environment constructor, and a batch size — it handles stepping, resetting, device movement, weight synchronization, and trajectory packaging. The result is an iterable that emits one TensorDict per iteration, ready to be sent to a replay buffer or consumed directly by an on-policy loss.
@@ -217,11 +217,11 @@ for batch in collector:
 from torchrl.collectors import Collector, Evaluator
 
 evaluator = Evaluator(
-    env_fn=lambda: GymEnv("HalfCheetah-v4"),
+    env=lambda: GymEnv("HalfCheetah-v4"),
     policy=policy,
-    evaluation_interval=10,  # every 10 collector iterations
-    num_eval_rollouts=5,
-    logger=logger,
+    num_trajectories=5,   # number of evaluation rollouts
+    max_steps=1000,
+    on_result=lambda result: print(result),
 )
 
 collector = Collector(
@@ -233,29 +233,29 @@ collector = Collector(
 
 for i, batch in enumerate(collector):
     # ... training ...
-    evaluator.maybe_evaluate(i, policy)
+    evaluator.trigger_eval(policy, step=i)
 ```
 
 ## Profiling collector workers
 
-`ProfileConfig` lets you attach a PyTorch profiler to one or more collector workers, saving trace files for performance analysis.
+`ProfileConfig` lets you attach a PyTorch profiler to one or more collector workers, saving trace files for performance analysis. Call `collector.enable_profile()` after construction to activate profiling.
 
 ```python
-from torchrl.collectors import MultiSyncCollector, ProfileConfig
-
-profile_cfg = ProfileConfig(
-    workers=[0, 1],
-    num_rollouts=5,
-    warmup_rollouts=2,
-    save_path="./traces/worker_{worker_idx}.json",
-)
+from torchrl.collectors import MultiSyncCollector
 
 collector = MultiSyncCollector(
     create_env_fn=[lambda: GymEnv("HalfCheetah-v4")] * 4,
     policy=policy,
     frames_per_batch=1024,
     total_frames=100_000,
-    profile_config=profile_cfg,
+)
+
+# Enable profiling after construction.
+collector.enable_profile(
+    workers=[0, 1],
+    num_rollouts=5,
+    warmup_rollouts=2,
+    save_path="./traces/worker_{worker_idx}.json",
 )
 ```
 

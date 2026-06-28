@@ -168,7 +168,7 @@ loss_module = TD3Loss(
     actor_network=actor,
     qvalue_network=qvalue,
     action_spec=spec,
-    num_qvalue_nets=10,
+    num_qvalue_nets=2,
     policy_noise=0.2,
     noise_clip=0.5,
     loss_function="smooth_l1",
@@ -191,7 +191,7 @@ loss_module = TD3Loss(
   actions.
 </ParamField>
 
-<ParamField path="num_qvalue_nets" type="int" default="10">
+<ParamField path="num_qvalue_nets" type="int" default="2">
   Size of the Q-network ensemble.
 </ParamField>
 

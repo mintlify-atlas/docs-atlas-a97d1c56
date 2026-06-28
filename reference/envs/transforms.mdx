@@ -1,7 +1,7 @@
 ---
-title: "Environment Transforms Reference for TorchRL"
+title: "TorchRL Environment Transforms: Complete Reference"
 sidebarTitle: "Transforms"
-description: "TorchRL transforms are composable modules that modify observations, actions, and rewards. Reference for all built-in transforms including normalization, scaling, and stacking."
+description: "TorchRL transforms composably modify observations, actions, and rewards. Covers normalization, scaling, frame-stacking, device casting, and more."
 ---
 
 TorchRL transforms are `torch.nn.Module` subclasses that intercept, modify, or augment the `TensorDict` flowing through an environment's `reset` and `step` calls. Because each transform declares its own `in_keys` / `out_keys` and optional `in_keys_inv` / `out_keys_inv`, they compose cleanly and are replayable inside replay buffers without any additional bookkeeping. Wrap any `EnvBase` instance with `TransformedEnv` to attach a transform or a `Compose` pipeline, and the resulting object is itself a fully compliant `EnvBase` that can be further wrapped, vectorised, or compiled.
@@ -125,12 +125,12 @@ t = ObservationNorm(in_keys=["observation"], loc=0.0, scale=1.0)
   Observation keys to normalise.
 </ParamField>
 
-<ParamField name="loc" type="float | Tensor" default="0.0">
-  Subtracted from each observation before dividing by `scale`.
+<ParamField name="loc" type="float | Tensor | None" default="None">
+  Subtracted from each observation before dividing by `scale`. Can be set later via `init_stats`. Defaults to `None` (unset).
 </ParamField>
 
-<ParamField name="scale" type="float | Tensor" default="1.0">
-  Divisor applied after subtracting `loc`.
+<ParamField name="scale" type="float | Tensor | None" default="None">
+  Divisor applied after subtracting `loc`. Can be set later via `init_stats`. Defaults to `None` (unset).
 </ParamField>
 
 <ParamField name="standard_normal" type="bool" default="False">
@@ -288,8 +288,8 @@ from torchrl.envs.transforms import RewardScaling
 t = RewardScaling(loc=0.0, scale=0.01)
 ```
 
-<ParamField name="loc" type="float | Tensor" default="0.0">Shift added to the reward.</ParamField>
-<ParamField name="scale" type="float | Tensor" default="1.0">Multiplier for the reward.</ParamField>
+<ParamField name="loc" type="float | Tensor">Shift added to the reward. Required — no default.</ParamField>
+<ParamField name="scale" type="float | Tensor">Multiplier for the reward. Required — no default.</ParamField>
 <ParamField name="in_keys" type="list[NestedKey] | None" default="None">Keys to scale. Defaults to all reward keys.</ParamField>
 
 ---
@@ -337,11 +337,11 @@ Rescales actions from the policy's output range to the environment's `action_spe
 
 ```python
 from torchrl.envs.transforms import ActionScaling
-t = ActionScaling(in_keys=["action"], loc=0.0, scale=2.0)
+t = ActionScaling(in_keys=["action"])
 ```
 
-<ParamField name="loc" type="float | Tensor" default="0.0">Centre of the target action range.</ParamField>
-<ParamField name="scale" type="float | Tensor" default="1.0">Half-width of the target action range.</ParamField>
+<ParamField name="loc" type="float | Tensor | None" default="None">Explicit location of the affine transform. When both `loc` and `scale` are `None` (the default), they are derived automatically from the parent environment's `action_spec` bounds.</ParamField>
+<ParamField name="scale" type="float | Tensor | None" default="None">Explicit scale of the affine transform. Must be provided together with `loc`.</ParamField>
 
 ---
 
@@ -351,7 +351,7 @@ Flattens a multi-dimensional action tensor into a 1-D vector. Useful when a poli
 
 ```python
 from torchrl.envs.transforms import FlattenAction
-t = FlattenAction(first_dim=0, last_dim=-1)
+t = FlattenAction(first_dim=-2, last_dim=-1)
 ```
 
 ---
@@ -420,6 +420,10 @@ t = DeviceCastTransform(device="cuda:0")
 ---
 
 ### `VecNorm`
+
+<Warning>
+`VecNorm` is deprecated in favour of `VecNormV2`. Use `VecNormV2` for new code. `VecNorm` will be removed in a future release.
+</Warning>
 
 Running normalisation of observations and/or rewards using a shared exponential moving average of mean and variance. When used with `EnvCreator` and `ParallelEnv`, all worker processes share the same running statistics.
 

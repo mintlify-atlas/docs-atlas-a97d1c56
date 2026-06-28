@@ -23,28 +23,28 @@ pip install sglang[all]
 TorchRL represents a conversation as a `TensorDict` whose leaves are either token tensors or non-tensor `NonTensorData` objects (for raw strings and `History` objects). The two key abstractions are:
 
 - **`History`** — a structured chat history object that wraps a list of `{"role": ..., "content": ...}` dicts and provides `apply_chat_template()` for tokenisation.
-- **`LLMEnv`** — an `EnvBase` subclass where each `step()` appends the model's response tokens to the running conversation.
+- **`ChatEnv`** — an `EnvBase` subclass where each `step()` appends the model's response tokens to the running conversation.
 
 ```python
-from torchrl.envs.llm import LLMEnv
+from torchrl.envs.llm import ChatEnv
 from torchrl.data.llm.history import History
 
-# Text-mode environment: observations and actions are strings
-env = LLMEnv.from_dataloader(
+# History-mode environment (default): observations are History objects
+env = ChatEnv.from_dataloader(
     dataloader=my_dataloader,
-    from_text=True,         # str keys instead of token tensors
-    eos_token_id=tokenizer.eos_token_id,
+    input_mode="history",   # "history" | "text" | "tokens"
     batch_size=[8],
 )
 ```
 
-Key tensor keys in a typical `LLMEnv` step:
+Key tensor keys in a typical `ChatEnv` step:
 
 | Key | Description |
 |-----|-------------|
-| `"text"` | Current prompt string (`from_text=True`) |
+| `"history"` | Conversation history (`History` object, `input_mode="history"`) |
+| `"text"` | Current prompt string (`input_mode="text"`) |
 | `"text_response"` | Model response string |
-| `"tokens"` | Prompt token IDs (`from_text=False`) |
+| `"tokens"` | Prompt token IDs (`input_mode="tokens"`) |
 | `"tokens_response"` | Response token IDs |
 | `"attention_mask"` | Attention mask |
 | `"reward"` | Scalar reward assigned by reward transforms |
@@ -215,7 +215,7 @@ from torchrl.data import ReplayBuffer
 # MCAdvantage as a replay buffer transform
 buffer = ReplayBuffer(
     storage=LazyStackStorage(max_size=10_000),
-    transform=MCAdvantage(group_size=8),   # normalise within groups of 8 responses
+    transform=MCAdvantage(grpo_size=8),   # normalise within groups of 8 responses
 )
 ```
 
@@ -252,7 +252,7 @@ loss_out = sft_loss(batch)
 
 ## Reward Transforms and Tool Use
 
-TorchRL provides a growing set of reward transforms that run inside the `LLMEnv` pipeline:
+TorchRL provides a growing set of reward transforms that run inside the `ChatEnv` pipeline:
 
 ```python
 from torchrl.envs.llm import KLRewardTransform, RetrieveKL, AddThinkingPrompt
@@ -286,7 +286,6 @@ policy_train = TransformersWrapper(
     model=AutoModelForCausalLM.from_pretrained("Qwen/Qwen2.5-7B-Instruct"),
     tokenizer=tokenizer,
     generate=False,
-    from_text=True,
     return_log_probs=True,
 )
 
@@ -294,7 +293,6 @@ policy_train = TransformersWrapper(
 policy_inference = vLLMWrapper(
     model="Qwen/Qwen2.5-7B-Instruct",
     generate=True,
-    from_text=True,
 )
 
 env = GSM8KEnv(batch_size=[8], reasoning=True)
@@ -382,7 +380,7 @@ env = MATHEnv(batch_size=[4], from_text=True)
 
 ```python
 # Environments
-from torchrl.envs.llm import LLMEnv, GSM8KEnv, KLRewardTransform, RetrieveKL, AddThinkingPrompt
+from torchrl.envs.llm import ChatEnv, GSM8KEnv, KLRewardTransform, RetrieveKL, AddThinkingPrompt
 from torchrl.envs.llm.datasets.math import MATHEnv
 from torchrl.envs.llm.datasets.countdown import CountdownEnv
 from torchrl.envs.llm.datasets.ifeval import IFEvalEnv

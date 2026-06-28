@@ -1,7 +1,7 @@
 ---
 title: "Exploration Modules and Noise Strategies in TorchRL"
 sidebarTitle: "Exploration"
-description: "TorchRL exploration modules wrap deterministic policies with epsilon-greedy, Gaussian noise, Ornstein-Uhlenbeck processes, and random networks for intrinsic motivation."
+description: "TorchRL exploration modules add epsilon-greedy, Gaussian, Ornstein-Uhlenbeck, and noisy-network strategies on top of deterministic or stochastic policies."
 ---
 
 Effective exploration is crucial in reinforcement learning: a policy that only exploits what it already knows will fail to discover better regions of the state-action space. TorchRL exploration modules are **composable** add-ons — you build a deterministic or stochastic policy first, then stack an exploration module on top using `TensorDictSequential`. Each exploration module reads the action from the TensorDict, applies its perturbation, and writes the modified action back in-place, leaving all other keys untouched. All annealed modules share the same `step(frames)` API so you can drive the annealing schedule from a single loop counter.
@@ -105,7 +105,7 @@ print(exploration.eps)  # decreasing from 1.0
 
 ## AdditiveGaussianModule
 
-`AdditiveGaussianModule` adds zero-mean Gaussian noise to continuous actions, with the noise standard deviation annealed over training. After adding the noise, the result is projected back onto the action spec using `spec.project()` when `safe=True`.
+`AdditiveGaussianModule` adds zero-mean Gaussian noise to continuous actions, with the noise standard deviation annealed over training. After adding the noise, the result is always projected back onto the valid action range via `spec.project()`. Setting `safe=True` additionally registers a forward hook that validates all output keys against the spec.
 
 <ParamField path="spec" type="TensorSpec" optional>
   The action spec used for projection after noise addition. Can be `None`
@@ -138,8 +138,10 @@ print(exploration.eps)  # decreasing from 1.0
 </ParamField>
 
 <ParamField path="safe" type="bool" default="False">
-  When `True`, projects out-of-bounds noisy actions back onto the valid
-  action space using `spec.project()`.
+  When `True`, registers an additional forward hook that validates all
+  output keys against `spec` after noise is applied. Note that the
+  primary noise addition already calls `spec.project()` internally
+  regardless of this flag.
 </ParamField>
 
 ### Example
@@ -223,6 +225,17 @@ The module stores `_ou_prev_noise` and `_ou_steps` as keys in the TensorDict so 
 
 <ParamField path="x0" type="Tensor | ndarray | None" optional>
   Initial noise value. Defaults to zero if `None`.
+</ParamField>
+
+<ParamField path="sigma_min" type="float" optional>
+  Minimum sigma value in the sigma annealing equation. When provided,
+  sigma is clamped to this floor after each annealing step. Defaults
+  to `None` (no floor).
+</ParamField>
+
+<ParamField path="n_steps_annealing" type="int" default="1000">
+  Number of steps over which sigma is annealed toward `sigma_min`.
+  Distinct from `annealing_num_steps`, which controls ε annealing.
 </ParamField>
 
 <ParamField path="action_key" type="NestedKey" default='"action"'>

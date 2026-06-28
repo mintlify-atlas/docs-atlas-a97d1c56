@@ -1,7 +1,7 @@
 ---
-title: "Vectorized and Batched Environments in TorchRL"
+title: "TorchRL Vectorized and Batched Environments Reference"
 sidebarTitle: "Vectorized Envs"
-description: "Run many environment instances simultaneously with SerialEnv, ParallelEnv, and async pools. TorchRL vectorized envs batch observations and actions across workers automatically."
+description: "Run many environments simultaneously with SerialEnv and ParallelEnv. TorchRL vectorized envs batch observations and actions across workers automatically."
 ---
 
 TorchRL makes it straightforward to run many environment instances at once. All vectorised environment classes derive from `BatchedEnvBase`, which itself extends `EnvBase`, so they honour the identical `reset` / `step` / `rollout` / `check_env_specs` interface. Observations, actions, rewards, and done flags are stacked along a leading batch dimension and returned as a single `TensorDict`, keeping downstream policy and training code agnostic to whether it is talking to one environment or a thousand.
@@ -269,11 +269,12 @@ Abstract base for asynchronous environment pools. Manages a pool of workers that
 An `AsyncEnvPool` backed by a `multiprocessing.Pool`. Each worker runs in its own process.
 
 ```python
-from torchrl.envs import ProcessorAsyncEnvPool
+from functools import partial
+from torchrl.envs import GymEnv, ProcessorAsyncEnvPool
 
 pool = ProcessorAsyncEnvPool(
-    num_workers=4,
-    create_env_fn=make_env,
+    [partial(GymEnv, "Pendulum-v1")] * 4,
+    backend="multiprocessing",
 )
 ```
 
@@ -282,11 +283,12 @@ pool = ProcessorAsyncEnvPool(
 An `AsyncEnvPool` backed by a `ThreadPoolExecutor`. All workers run in the same process using threads. Best suited for I/O-bound or GIL-releasing environments (e.g., environments with native C extensions).
 
 ```python
-from torchrl.envs import ThreadingAsyncEnvPool
+from functools import partial
+from torchrl.envs import GymEnv, ThreadingAsyncEnvPool
 
 pool = ThreadingAsyncEnvPool(
-    num_workers=4,
-    create_env_fn=make_env,
+    [partial(GymEnv, "Pendulum-v1")] * 4,
+    backend="threading",
 )
 ```
 

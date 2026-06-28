@@ -1,7 +1,7 @@
 ---
 title: "Installing TorchRL: Stable, Nightly, and CUDA Builds"
 sidebarTitle: "Installation"
-description: "Install TorchRL via pip, nightly wheels, or from source. Covers CUDA builds, optional dependencies for environment libraries, and Python version requirements."
+description: "Install TorchRL via pip, nightly wheels, or from source. Covers CUDA builds, optional environment library dependencies, and version requirements."
 ---
 
 TorchRL is distributed as a PyPI package and as optional CUDA-specific wheels for users who need hardware-accelerated prioritized replay buffers. This page covers every supported install path — stable release, nightly builds, source checkouts, and CUDA wheels — along with the optional environment library dependencies and a quick smoke test to confirm everything is working.
@@ -170,7 +170,6 @@ from torchrl.envs import PendulumEnv, StepCounter, TransformedEnv
 from torchrl.data import PrioritizedReplayBuffer
 
 # 1. Check that the C++ extension loaded correctly.
-from torchrl.data import PrioritizedReplayBuffer
 rb = PrioritizedReplayBuffer(alpha=0.7, beta=0.5)
 print("PrioritizedReplayBuffer OK")
 

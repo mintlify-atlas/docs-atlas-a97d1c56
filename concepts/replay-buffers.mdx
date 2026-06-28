@@ -1,7 +1,7 @@
 ---
-title: "Replay Buffers: Modular Data Storage in TorchRL"
+title: "Replay Buffers: Modular Experience Storage in TorchRL"
 sidebarTitle: "Replay Buffers"
-description: "TorchRL replay buffers separate storage, sampling, and writing. Learn about TensorDictReplayBuffer, prioritized sampling, HER, memmap storage, and offline datasets."
+description: "TorchRL replay buffers decouple storage, sampling, and writing. Learn about TensorDictReplayBuffer, prioritized sampling, HER, and memmap storage."
 ---
 
 TorchRL replay buffers are built around a simple principle: **storage**, **sampling**, **writing**, and **post-sampling transforms** are independent, swappable components. You can combine any storage backend with any sampler, attach transforms that run at sample time, enable multi-threaded prefetching, or make the buffer remote and distributed — all without changing the calling code. The same `extend` / `sample` API works for simple in-memory replay, disk-backed memmap storage, prioritized replay, hindsight experience relabeling, and offline dataset loading.
@@ -286,9 +286,12 @@ from torchrl.data import (
     SamplerWithoutReplacement,
 )
 
-# Load a pre-collected offline dataset.
+# Load a pre-collected offline dataset from a previously saved buffer.
+storage = LazyMemmapStorage(max_size=1_000_000)
+storage.loads("/path/to/dataset")   # loads checkpoint into storage in-place
+
 dataset = TensorDictReplayBuffer(
-    storage=LazyMemmapStorage.load("/path/to/dataset"),
+    storage=storage,
     sampler=SamplerWithoutReplacement(drop_last=True),
     writer=ImmutableDatasetWriter(),
     batch_size=256,

@@ -1,7 +1,7 @@
 ---
-title: "Loss Modules and Objectives in TorchRL"
+title: "Loss Modules, Objectives, and Value Estimators in TorchRL"
 sidebarTitle: "Objectives & Losses"
-description: "TorchRL loss modules read TensorDict keys and expose named losses. Learn about ClipPPOLoss, SACLoss, DQNLoss, TD3Loss, value estimators, and the LossModule base class."
+description: "TorchRL loss modules read TensorDict keys and expose named losses. Learn ClipPPOLoss, SACLoss, DQNLoss, TD3Loss, value estimators, and the LossModule base."
 ---
 
 TorchRL loss modules are `nn.Module` subclasses that read a TensorDict, compute one or more differentiable losses, and write them back under keys prefixed with `"loss_"`. Unlike monolithic loss functions, each component loss is exposed separately so optimizers, loggers, and schedulers can work on individual terms. Key mappings — which TensorDict field each part of the loss reads — are configurable at construction time, making it straightforward to adapt a loss to a custom environment schema without modifying the algorithm itself.
@@ -268,8 +268,9 @@ Value estimators compute advantages and return targets from raw trajectory data 
     from torchrl.objectives.value import VTrace
 
     advantage_fn = VTrace(
-        value_network=critic,
         gamma=0.99,
+        actor_network=actor,   # required: used to compute log-probs for IS weights
+        value_network=critic,
         rho_thresh=1.0,
         c_thresh=1.0,
     )
@@ -281,13 +282,13 @@ Value estimators compute advantages and return targets from raw trajectory data 
     from torchrl.objectives.value import MultiAgentGAE
 
     advantage_fn = MultiAgentGAE(
-        value_network=critic,
         gamma=0.99,
         lmbda=0.95,
-        group="agents",
+        value_network=critic,
+        agent_dim=-2,   # dimension holding the agent index in the value tensor
     )
     ```
-    Multi-agent extension of GAE. Reads agent-grouped observations and writes per-agent advantages.
+    Multi-agent extension of GAE. Broadcasts team-level rewards/dones to per-agent shape and writes per-agent advantages.
   </Tab>
 </Tabs>
 
@@ -336,10 +337,10 @@ mappo_loss = MAPPOLoss(
     entropy_coeff=0.01,
 )
 advantage_fn = MultiAgentGAE(
-    value_network=centralized_critic,
     gamma=0.99,
     lmbda=0.95,
-    group="agents",
+    value_network=centralized_critic,
+    agent_dim=-2,
 )
 ```
 

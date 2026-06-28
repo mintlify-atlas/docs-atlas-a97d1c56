@@ -1,5 +1,5 @@
 ---
-title: "Wrap Any Simulation as a TorchRL Environment"
+title: "Wrap Any Simulation as a TorchRL Custom Environment"
 sidebarTitle: "Custom Environment"
 description: "Learn how to subclass EnvBase to expose any simulation as a TorchRL environment with typed specs, reset/step logic, and transform support."
 ---
@@ -167,7 +167,7 @@ print(td)
 If the underlying simulator is already wrapped in a Gymnasium API you do not need to subclass `EnvBase` — `GymEnv` handles the conversion automatically.
 
 ```python
-from torchrl.envs.libs.gym import GymEnv
+from torchrl.envs import GymEnv
 
 # GymEnv reads observation_spec, action_spec, etc. from the Gym spaces
 env = GymEnv("Pendulum-v1", device="cpu")
@@ -179,8 +179,7 @@ print(env.action_spec)        # BoundedContinuous action
 For environments that return an `info` dict, use `default_info_dict_reader` to declare which keys should flow into TensorDicts:
 
 ```python
-from torchrl.envs import default_info_dict_reader
-from torchrl.envs.libs.gym import GymWrapper
+from torchrl.envs import default_info_dict_reader, GymWrapper
 import gymnasium as gym
 
 base_env = gym.make("Pendulum-v1")

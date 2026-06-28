@@ -83,12 +83,11 @@ loss_fn = CQLLoss(
     target_entropy="auto",     # -prod(action_dims)
     delay_qvalue=True,         # separate target Q network
     temperature=1.0,           # CQL temperature for action sampling
-    num_qvalue_nets=2,
 )
 
 batch = replay_buffer.sample(256)
 loss_td = loss_fn(batch)
-# loss_td keys: "loss_actor", "loss_qvalue", "loss_alpha", "loss_cql"
+# loss_td keys: "loss_actor", "loss_actor_bc", "loss_qvalue", "loss_alpha", "loss_cql"
 ```
 
 ### CQL vs. IQL at a Glance

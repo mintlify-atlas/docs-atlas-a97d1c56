@@ -1,7 +1,7 @@
 ---
-title: "Build a Complete PPO Training Loop with TorchRL"
+title: "Build a Complete PPO Agent Training Loop with TorchRL"
 sidebarTitle: "First Training Loop"
-description: "Step-by-step guide to training a continuous-control agent with PPO in TorchRL, covering environment setup, actor-critic construction, GAE, and the update loop."
+description: "Step-by-step guide to building a PPO training loop in TorchRL, covering environment setup, actor-critic construction, GAE, and the update loop."
 ---
 
 TorchRL structures every RL algorithm around the same composable building blocks: a typed environment, a policy and value network expressed as `TensorDictModule`s, a data `Collector` that streams batches, and a loss module that consumes those batches. This tutorial walks you through assembling all of those pieces into a working Proximal Policy Optimization (PPO) loop for a continuous-control MuJoCo task. The code shown here is drawn directly from the [SOTA implementation](https://github.com/pytorch/rl/tree/main/sota-implementations/ppo) in the TorchRL repository.
@@ -24,10 +24,10 @@ TorchRL wraps Gymnasium environments with `GymEnv` and chains preprocessing step
 
 ```python
 import torch
-from torchrl.envs.libs.gym import GymEnv
 from torchrl.envs import (
     ClipTransform,
     DoubleToFloat,
+    GymEnv,
     RewardSum,
     StepCounter,
     TransformedEnv,
@@ -317,10 +317,10 @@ from torchrl.data import LazyTensorStorage, TensorDictReplayBuffer
 from torchrl.data.replay_buffers.samplers import SamplerWithoutReplacement
 from torchrl.envs import (
     ClipTransform, DoubleToFloat, ExplorationType,
+    GymEnv,
     RewardSum, StepCounter, TransformedEnv, VecNorm,
     set_exploration_type,
 )
-from torchrl.envs.libs.gym import GymEnv
 from torchrl.modules import MLP, ProbabilisticActor, TanhNormal, ValueOperator
 from torchrl.objectives import ClipPPOLoss, group_optimizers
 from torchrl.objectives.value.advantages import GAE

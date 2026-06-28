@@ -257,7 +257,7 @@ loss_module = QMixerLoss(
     local_value_network=qnet,
     mixer_network=qmixer,
     loss_function="l2",
-    delay_value=False,
+    delay_value=True,
     action_space="categorical",
 )
 ```
@@ -281,7 +281,7 @@ loss_module = QMixerLoss(
   Loss function for the global Q-value Bellman regression.
 </ParamField>
 
-<ParamField path="delay_value" type="bool" default="False">
+<ParamField path="delay_value" type="bool" default="True">
   If `True`, creates separate target value networks for computing Bellman
   targets with a frozen network.
 </ParamField>

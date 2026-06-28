@@ -1,7 +1,7 @@
 ---
-title: "Multi-Agent RL with MAPPO and IPPO in TorchRL"
+title: "Multi-Agent RL Training with MAPPO and IPPO in TorchRL"
 sidebarTitle: "Multi-Agent Training"
-description: "Train cooperative multi-agent systems using MAPPO and IPPO in TorchRL. Covers multi-agent environments, agent grouping, shared critics, and the MARL data model."
+description: "Train cooperative multi-agent systems with MAPPO and IPPO in TorchRL. Covers VMAS environments, agent grouping, shared critics, and the MARL data model."
 ---
 
 TorchRL treats multi-agent reinforcement learning (MARL) as a natural extension of the single-agent TensorDict data model: agent-specific tensors are nested one level deeper under a group key such as `"agents"`. The shape `(*batch, n_agents, obs_dim)` replaces the single-agent shape `(*batch, obs_dim)`, and nested keys like `("agents", "observation")` replace flat keys like `"observation"`. Every collector, replay buffer, and loss module that works for single agents also works for multi-agent setups—you only need to tell each component which keys to read and write. This tutorial builds a full MAPPO/IPPO training loop on the VMAS vectorised multi-agent simulator, closely following the [minimal example](https://github.com/pytorch/rl/blob/main/examples/multiagent/mappo_vmas.py) in the TorchRL repository.
@@ -22,7 +22,7 @@ VMAS (Vectorized Multi-Agent Simulator) is a GPU-accelerated simulator built on 
 
 In TorchRL, MARL environments return `TensorDict`s where agent-specific data lives under a named group key. For VMAS with the default `"agents"` group:
 
-```
+```text
 TensorDict(
     agents: TensorDict(
         observation: Tensor(shape=[n_envs, n_agents, obs_dim])
@@ -42,8 +42,7 @@ Nested keys are expressed as tuples: `("agents", "observation")`, `("agents", "a
 
 ```python
 import torch
-from torchrl.envs import RewardSum, TransformedEnv
-from torchrl.envs.libs.vmas import VmasEnv
+from torchrl.envs import RewardSum, TransformedEnv, VmasEnv
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 N_ENVS = 60       # vectorised environments
@@ -291,7 +290,7 @@ env.close()
 ### Using PettingZooEnv for competitive / mixed settings
 
 ```python
-from torchrl.envs.libs.pettingzoo import PettingZooEnv
+from torchrl.envs import PettingZooEnv
 
 env = PettingZooEnv(
     task="simple_spread_v3",    # from PettingZoo MPE
